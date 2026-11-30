@@ -1,25 +1,32 @@
-# System design lab (template)
+# ChatGPT lab
 
-A starting point for learning one system design topic by **building and measuring it**, step
-by step: the paper design first, then a naive app, then break it under load, then fix it
-several ways and compare the numbers.
+Learning how to design ChatGPT by **building and measuring it**, step by step: the paper
+design first, then a naive app, then break it under load, then fix it several ways and
+compare the numbers. The model is a fake one: the lab is about the serving system around it.
 
-Made from [ticketmaster-lab](https://github.com/dw2kim/ticketmaster-lab), with the
-Ticketmaster parts taken out. Same method, same stack, same docs layout.
+The hard question: many people chat at once, GPUs are few and expensive, and an answer takes
+seconds. How do you get every token to the right user, in order, even when connections drop
+and the GPUs are full?
 
-> **New topic?** Click **Use this template** on GitHub, then follow [`KICKOFF.md`](KICKOFF.md).
+Design source: Hello Interview, [Design ChatGPT](https://www.hellointerview.com/learn/system-design/problem-breakdowns/chatgpt).
+Our summary is in [`docs/design/`](docs/design/). Made from the template at
+[ticketmaster-lab](https://github.com/dw2kim/ticketmaster-lab) (method in [`KICKOFF.md`](KICKOFF.md)).
 
 ## Steps
 
-TODO(topic): fill in at step 1. The usual arc:
+The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md)):
 
 | # | Step | You do | Status |
 | --- | --- | --- | --- |
-| 1 | The problem, on paper (no code) | Read, answer 3 questions | To do |
-| 2 | The naive app | Use it once: it works | To do |
-| 3 | Break it | Run the load test, count what went wrong | To do |
-| 4 | Fix it two or three ways, compare the numbers | Run each fix, read the table | To do |
-| 5+ | Deep dives, one per non-functional requirement | | To do |
+| 1 | [The problem, on paper](docs/steps/step-01-the-problem.md) (no code) | Read, answer 3 questions | Ready to review |
+| 2 | The naive app: synchronous, fake model | Send a prompt, see it work | To do |
+| 3 | Break it: blank screen and overload | Run the load test, count what went wrong | To do |
+| 4 | Stream tokens: polling vs SSE | Run each, compare TTFT | To do |
+| 5 | Survive reconnects: Pub/Sub vs Redis Stream | Drop the connection, count missing tokens | To do |
+| 6 | Queue the GPUs: none / queue / bounded | Run each at 200 users on 20 slots | To do |
+| 7 | Fair sharing: flat / per-user / token budget + tiers | One heavy user vs many light ones | To do |
+| 8 | Long chats: replay / truncate / rolling summary | Compare input tokens over 50 turns | To do |
+| 9 | Cancel a run | Stop a run, see the slot freed | To do |
 
 Each step: one idea, short notes in `docs/steps/`, and three "what to understand" bullets.
 
@@ -27,7 +34,7 @@ Each step: one idea, short notes in `docs/steps/`, and three "what to understand
 
 | Piece | Where |
 | --- | --- |
-| The framework (requirements, entities, API, high-level design, deep dives) | [`docs/design/`](docs/design/) (empty skeletons) |
+| The framework (requirements, entities, API, high-level design, deep dives) | [`docs/design/`](docs/design/) (our summary of the source) |
 | Working rules for Claude and humans | [`CLAUDE.md`](CLAUDE.md) |
 | Step and decision templates | [`docs/steps/_template.md`](docs/steps/_template.md), [`docs/decisions/_template.md`](docs/decisions/_template.md) |
 | A tiny Spring Boot app (`GET /status`), Postgres + Redis, Flyway, Testcontainers | `src/`, `compose.yaml` |

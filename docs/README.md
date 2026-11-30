@@ -17,4 +17,4 @@
 4. [High-level design](design/04-high-level-design.md)
 5. [Deep dives](design/05-deep-dives.md)
 
-Source: TODO(topic): link. These docs are our own summary and notes, not a copy.
+Source: Hello Interview, [Design ChatGPT](https://www.hellointerview.com/learn/system-design/problem-breakdowns/chatgpt). These docs are our own summary and notes, not a copy.

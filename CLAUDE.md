@@ -5,11 +5,12 @@ Guidance for Claude (and humans) working in this repo.
 ## What this repo is
 
 A **learning lab**, not a product. It answers one question:
-TODO(topic): *the hard question in one line* (Ticketmaster: "many people, few items, the same
-moment - how do you never sell the same ticket twice?").
+*Many people chat at once, GPUs are few and expensive, and an answer takes seconds: how do you
+get every token to the right user, in order, even when connections drop and the GPUs are full?*
 
-The design follows TODO(topic): *source, e.g. the Hello Interview "Design X" breakdown + link*.
-The original (e.g. a PDF export) is kept locally in `source/`, which is
+The design follows the Hello Interview "Design ChatGPT" breakdown (Evan King):
+https://www.hellointerview.com/learn/system-design/problem-breakdowns/chatgpt
+The original (a PDF export, `source/Design_ChatGPT.pdf`) is kept locally in `source/`, which is
 git-ignored: **never commit it or copy it**. Our own summary of that design lives in
 [`docs/design/`](docs/design/) and is the **source of truth** for what we build. If code and design disagree, fix one of them in the same change and
 say which.
@@ -31,8 +32,8 @@ The mapping from lab steps to these stages is in `docs/design/00-approach.md`.
 
 ## The invariant
 
-TODO(topic): **the one property every step must keep true** (Ticketmaster: "A ticket is sold
-at most once"), or demonstrably break on purpose in the "break it" step. PostgreSQL is the
+**A run produces exactly one assistant message, and the user sees its tokens in order, with
+no gaps and no repeats, even across reconnects and Chat Service restarts**, or demonstrably break on purpose in the "break it" step. PostgreSQL is the
 source of truth; anything in Redis is an optimization or short-lived state, never the record.
 
 ## How Daewon wants to work
@@ -66,14 +67,19 @@ source of truth; anything in Redis is an optimization or short-lived state, neve
   `docs/steps/_template.md`. Update the status column in `README.md`.
 - **Decisions get a short ADR** in `docs/decisions/` (template: `docs/decisions/_template.md`)
   when we pick between real alternatives.
-- **Keep vocabulary consistent** with the design docs. TODO(topic): list the entity names and
-  status values once they exist.
+- **Keep vocabulary consistent** with the design docs. Entities: User, Chat, Message, Run.
+  Message role: `user`, `assistant`. Run status: `queued`, `streaming`, `done`, `cancelled`,
+  `failed`. User tier: `free`, `plus`, `pro`. The caller is named by the `X-User-Id` header.
 
 ## Scope
 
-In scope (above the line): TODO(topic).
+In scope (above the line): send a prompt and get an answer; list past chats and resume one with
+context; streaming, reconnect, GPU queue, fair sharing, long-chat cost, cancel (see
+`docs/design/00-approach.md`).
 
-Out of scope unless a step says otherwise: TODO(topic), plus real payments, GDPR, backups,
+Out of scope unless a step says otherwise: editing or branching messages, image / audio /
+video, sharing, tools and web browsing, full-text search, login, content moderation, training
+or running a real model, plus real payments, GDPR, backups,
 multi-region.
 
 Deploy (not a step): Render free plans (`render.yaml`, `docs/deploy.md`) or AWS with Terraform
@@ -89,7 +95,11 @@ state; do commit `.terraform.lock.hcl`. Never run load tests against the cloud.
 | Database | PostgreSQL 17 in Docker |
 | Cache / short-lived state | Redis 7 in Docker, memory only |
 | Services | Packages in **one** Spring Boot app (separate services only if a step needs it) |
-| TODO(topic) | add one row per design component as steps build or simplify it |
+| Inference Service (GPU workers) | A **fake model** in `lab.inference`: first token after 200 ms, then 1 per 50 ms, with N "GPU slots" |
+| Chat Service | Package `lab.chat`: chats, messages, runs, context loading |
+| Token stream (step 5) | Redis Stream (and Pub/Sub, to break it on purpose) |
+| Request queue (step 6) | Redis |
+| Rate limiter (step 7) | Redis token bucket inside the Chat Service |
 | API gateway / load balancer / CDN | Out of scope; mentioned in notes only |
 
 **Application:**

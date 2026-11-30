@@ -3,13 +3,35 @@
 The smallest interface that meets the functional requirements. One row per endpoint; later
 steps may change it (say which step and why).
 
+No login in the lab, so the caller is named by a header `X-User-Id`. The source takes the
+user from a session token and never from the body (a client can forge a body). The header
+is our stand-in for that token. Chat ownership is still checked on every request.
+
 | Method | Path | Body / params | Returns | Requirement |
 | --- | --- | --- | --- | --- |
-| TODO(topic) | | | | FR1 |
+| POST | `/chats` | `{}` | `{ chatId }` | FR1 |
+| POST | `/chats/{chatId}/messages` | `{ content }` | step 2: the assistant `Message` (waits for the whole answer). From step 4: `{ runId }` at once. | FR1 |
+| GET | `/runs/{runId}/stream` | `Last-Event-ID` header (step 5) | SSE: one event per token delta, then `done` | FR1, NFR1, NFR2 |
+| POST | `/runs/{runId}/cancel` | none | `{ status }` | deep dive 6 |
+| GET | `/chats` | `cursor`, `limit` | `Chat[]`, newest activity first | FR2 |
+| GET | `/chats/{chatId}/messages` | `cursor`, `limit` | `Message[]`, cursor-paginated | FR2 |
+
+Why `stream` is a GET: the browser's `EventSource` only opens GET requests. Anything the
+client must send mid-stream (like stop) goes in a separate request, because SSE is one-way.
+
+**Changes over the steps:**
+
+| Step | Change |
+| --- | --- |
+| 4 | `POST .../messages` stops waiting and returns `{ runId }`. `GET /runs/{runId}/stream` appears. |
+| 5 | The stream accepts `Last-Event-ID` so a reconnect resumes where it stopped. |
+| 6, 7 | `POST .../messages` can answer 429 when we are over capacity or over budget. |
+| 9 | `POST /runs/{runId}/cancel` appears. |
 
 ## Errors
 
 | Status | When |
 | --- | --- |
-| 404 | not found |
-| 409 | conflict with the invariant (e.g. already taken) |
+| 404 | chat or run not found, or not owned by this user |
+| 409 | conflict with the invariant (e.g. cancel a run that is already `done`) |
+| 429 | over capacity or over the user's budget; says honestly we are busy |

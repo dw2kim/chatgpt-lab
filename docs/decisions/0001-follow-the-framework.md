@@ -1,7 +1,7 @@
 # ADR-0001: Follow one reference design, scaled down to a laptop
 
 - **Status:** accepted
-- **Date:** TODO(topic)
+- **Date:** 2026-11-30
 - **Step:** 01
 
 ## Context
@@ -18,7 +18,7 @@ compared to a well-known interview answer.
 
 ## Decision
 
-Follow TODO(topic): source and its framework. Implement it as **one app process + Postgres
+Follow the Hello Interview "Design ChatGPT" breakdown and its framework. Implement it as **one app process + Postgres
 (+ Redis when a step needs it)**; heavy parts (CDN, gateway, extra stores) are notes or
 stretch steps.
 
