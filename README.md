@@ -18,7 +18,7 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 
 | # | Step | You do | Status |
 | --- | --- | --- | --- |
-| 1 | [The problem, on paper](docs/steps/step-01-the-problem.md) (no code) | Read, answer 3 questions | Ready to review |
+| 1 | [The problem, on paper](docs/steps/step-01-the-problem.md) (no code) | Read, answer 3 questions | Done |
 | 2 | [The naive app](docs/steps/step-02-naive-app.md): synchronous, fake model | Send a prompt, see it work | Ready to review |
 | 3 | Break it: blank screen and overload | Run the load test, count what went wrong | To do |
 | 4 | Stream tokens: polling vs SSE | Run each, compare TTFT | To do |
