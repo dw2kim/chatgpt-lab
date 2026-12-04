@@ -4,7 +4,7 @@
 | --- | --- |
 | [`design/`](design/) | The system design we are implementing. Source of truth. |
 | [`steps/`](steps/) | One short note per lab step: what we did, the numbers, three things to understand. |
-| [`decisions/`](decisions/) | Short ADRs for choices between real alternatives: [0001 follow the framework](decisions/0001-follow-the-framework.md), [0002 Java + Spring Boot](decisions/0002-java-spring-boot.md). |
+| [`decisions/`](decisions/) | Short ADRs for choices between real alternatives: [0001 follow the framework](decisions/0001-follow-the-framework.md), [0002 Java + Spring Boot](decisions/0002-java-spring-boot.md), [0003 fake inference service](decisions/0003-fake-inference-service.md). |
 | [`deploy.md`](deploy.md) | Render, free plans: app + Postgres + Redis. |
 | [`deploy-aws.md`](deploy-aws.md) | AWS with Terraform: ECS Fargate, RDS, ElastiCache, load balancer. |
 
@@ -17,4 +17,4 @@
 4. [High-level design](design/04-high-level-design.md)
 5. [Deep dives](design/05-deep-dives.md)
 
-Source: TODO(topic): link. These docs are our own summary and notes, not a copy.
+Source: Hello Interview, [Design ChatGPT](https://www.hellointerview.com/learn/system-design/problem-breakdowns/chatgpt). These docs are our own summary and notes, not a copy.
