@@ -21,7 +21,7 @@ Step 2 creates `V1__chat.sql`. Step 4 adds `V2__runs.sql`.
 | --- | --- |
 | `users` | `id`, `tier` |
 | `chats` | `id`, `user_id`, `title`, `created_at`, `updated_at` (sidebar sorts by this) |
-| `messages` | `id`, `chat_id`, `role`, `content`, `token_count`, `created_at`; index on (`chat_id`, `created_at`) |
+| `messages` | `id`, `chat_id`, `role`, `content`, `token_count`, `created_at`; index on (`chat_id`, `id`). Within one chat, id order is write order, so we sort by id. |
 | `runs` (step 4) | `id`, `chat_id`, `message_id` (the user message), `status`, `model`, `input_tokens`, `output_tokens` |
 
 Our addition for the invariant: `messages.run_id` (set only on assistant messages) with a

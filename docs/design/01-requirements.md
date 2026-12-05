@@ -39,7 +39,7 @@ each one drives a deep dive (CLAUDE.md says top 3; this is a deliberate deviatio
 **Scale (source):** about 200M daily active users, about 20k prompts per second at peak,
 about 120k streams open at once, answers up to about 30 s (so about 6 s on average).
 
-**Scale (our laptop-sized version, proposed, to confirm in step 2):**
+**Scale (our laptop-sized version; fake model built in step 2, ADR-0003):**
 
 | Thing | Source | Lab |
 | --- | --- | --- |

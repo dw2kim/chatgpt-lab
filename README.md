@@ -18,8 +18,8 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 
 | # | Step | You do | Status |
 | --- | --- | --- | --- |
-| 1 | [The problem, on paper](docs/steps/step-01-the-problem.md) (no code) | Read, answer 3 questions | Ready to review |
-| 2 | The naive app: synchronous, fake model | Send a prompt, see it work | To do |
+| 1 | [The problem, on paper](docs/steps/step-01-the-problem.md) (no code) | Read, answer 3 questions | Done |
+| 2 | [The naive app](docs/steps/step-02-naive-app.md): synchronous, fake model | Send a prompt, see it work | Ready to review |
 | 3 | Break it: blank screen and overload | Run the load test, count what went wrong | To do |
 | 4 | Stream tokens: polling vs SSE | Run each, compare TTFT | To do |
 | 5 | Survive reconnects: Pub/Sub vs Redis Stream | Drop the connection, count missing tokens | To do |
@@ -37,12 +37,12 @@ Each step: one idea, short notes in `docs/steps/`, and three "what to understand
 | The framework (requirements, entities, API, high-level design, deep dives) | [`docs/design/`](docs/design/) (our summary of the source) |
 | Working rules for Claude and humans | [`CLAUDE.md`](CLAUDE.md) |
 | Step and decision templates | [`docs/steps/_template.md`](docs/steps/_template.md), [`docs/decisions/_template.md`](docs/decisions/_template.md) |
-| A tiny Spring Boot app (`GET /status`), Postgres + Redis, Flyway, Testcontainers | `src/`, `compose.yaml` |
+| The Spring Boot app (fake model + chat API), Postgres + Redis, Flyway, Testcontainers | `src/`, `compose.yaml` |
 | k6 smoke test | [`load/smoke.js`](load/smoke.js) |
 | Dockerfile, CI (tests + image + Terraform) | `Dockerfile`, `.github/workflows/ci.yml` |
 | Deploy: Render (free) and AWS (Terraform) | [`docs/deploy.md`](docs/deploy.md), [`docs/deploy-aws.md`](docs/deploy-aws.md) |
 
-## Run the empty app
+## Run the app
 
 Terminal 1, in this folder:
 
@@ -57,7 +57,8 @@ docker compose up -d
 Terminal 2:
 
 ```bash
-curl -s localhost:8080/status
+curl -s localhost:8080/actuator/health
 ```
 
-You should see `{"app":"up","dbTime":"..."}`.
+You should see `{"status":"UP",...}`. To use the chat API, follow the latest step note in
+[`docs/steps/`](docs/steps/).

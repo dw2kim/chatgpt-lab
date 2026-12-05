@@ -115,8 +115,8 @@ state; do commit `.terraform.lock.hcl`. Never run load tests against the cloud.
   invariant, not timings.
 - **Load tests:** k6 scripts in `load/`, run via Docker so nothing extra is installed.
 
-Layout: one package per service idea under `src/main/java/lab/`. The template's
-`StatusController` and `StatusTest` are placeholders; delete them in step 2.
+Layout: one package per service idea under `src/main/java/lab/`: `lab.inference` (the fake
+model) and `lab.chat` (the Chat Service).
 
 ## Commands
 
@@ -132,3 +132,8 @@ terraform -chdir=infra/aws apply   # AWS (docs/deploy-aws.md); terraform -chdir=
 ```
 
 Steps add their own commands here, one line each with a short comment.
+
+```bash
+curl -s -X POST localhost:8080/chats -H 'X-User-Id: daewon'   # step 2: new chat -> {"chatId":1}
+curl -s -X POST localhost:8080/chats/1/messages -H 'X-User-Id: daewon' -H 'Content-Type: application/json' -d '{"content":"hi"}'   # step 2: send, wait for the whole answer
+```

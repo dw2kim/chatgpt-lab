@@ -13,8 +13,13 @@ is our stand-in for that token. Chat ownership is still checked on every request
 | POST | `/chats/{chatId}/messages` | `{ content }` | step 2: the assistant `Message` (waits for the whole answer). From step 4: `{ runId }` at once. | FR1 |
 | GET | `/runs/{runId}/stream` | `Last-Event-ID` header (step 5) | SSE: one event per token delta, then `done` | FR1, NFR1, NFR2 |
 | POST | `/runs/{runId}/cancel` | none | `{ status }` | deep dive 6 |
-| GET | `/chats` | `cursor`, `limit` | `Chat[]`, newest activity first | FR2 |
-| GET | `/chats/{chatId}/messages` | `cursor`, `limit` | `Message[]`, cursor-paginated | FR2 |
+| GET | `/chats` | `cursor`, `limit` (default 20, max 100) | `{ items: Chat[], nextCursor }`, newest activity first | FR2 |
+| GET | `/chats/{chatId}/messages` | `cursor`, `limit` (default 50, max 100) | `{ items: Message[], nextCursor }`, oldest first | FR2 |
+
+Lists come wrapped with `nextCursor` (null on the last page), where the source returns a
+bare array: the client needs the cursor for the next page somewhere. Cursors are keyset,
+not offsets: for chats it is `<updatedAt>_<id>` of the last chat; for messages, the last
+message id.
 
 Why `stream` is a GET: the browser's `EventSource` only opens GET requests. Anything the
 client must send mid-stream (like stop) goes in a separate request, because SSE is one-way.
