@@ -55,4 +55,22 @@ class FakeModelTest {
         assertThat(events.subList(switchAt, events.size()))
                 .noneMatch(e -> e.startsWith(firstCaller));
     }
+
+    @Test
+    void countsBusySlotsAndWaitingCallers() throws Exception {
+        FakeModel model = new FakeModel(2, 0, 20, 10); // 2 slots, 20 ms per token
+        assertThat(model.busy()).isZero();
+
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 5; i++) {
+                String prompt = "caller " + i;
+                pool.submit(() -> model.generate(prompt, 20, token -> { }));
+            }
+            Thread.sleep(100); // all 5 have arrived; each needs ~380 ms
+            assertThat(model.busy()).isEqualTo(2);
+            assertThat(model.waiting()).isEqualTo(3);
+        }
+        assertThat(model.busy()).isZero();
+        assertThat(model.waiting()).isZero();
+    }
 }

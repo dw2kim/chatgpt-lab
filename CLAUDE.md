@@ -136,4 +136,7 @@ Steps add their own commands here, one line each with a short comment.
 ```bash
 curl -s -X POST localhost:8080/chats -H 'X-User-Id: daewon'   # step 2: new chat -> {"chatId":1}
 curl -s -X POST localhost:8080/chats/1/messages -H 'X-User-Id: daewon' -H 'Content-Type: application/json' -d '{"content":"hi"}'   # step 2: send, wait for the whole answer
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/break-it.js   # step 3: 200 users at once (Mac)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=steady -e RATE=6 grafana/k6 run -q - < load/break-it.js     # step 3: 6 prompts/s for 60 s, over capacity (Mac)
+docker run --rm -i --network host -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/break-it.js   # step 3: same on Linux
 ```
