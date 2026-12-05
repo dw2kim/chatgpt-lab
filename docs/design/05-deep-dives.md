@@ -29,7 +29,11 @@ hop as a given (the worker streams tokens as it generates; the source uses gRPC)
 **What this adds:** the Run entity. `POST .../messages` returns `{ runId }` at once and the
 client follows `GET /runs/{runId}/stream`.
 
-**Lab result (step 3 and 4):** filled in after the steps, with the numbers.
+**Lab result (step 3):** synchronous API, 20 slots. With enough GPUs (20 users), time to
+first word was 4.4-9.0 s (median 6.7 s): it equals the whole generation. Target is
+500 ms. See `docs/steps/step-03-break-it.md`.
+
+**Lab result (step 4):** filled in after the step, with the numbers.
 
 ---
 
@@ -85,6 +89,11 @@ why GPUs batch well (decoding is bound by moving weights, not by math).
 
 **Measure:** TTFT p95 and queue wait at 200 users on 20 slots: no queue, unbounded queue,
 bounded queue. Count 429s. Show that without a bound, the wait grows without limit.
+
+**Before (step 3):** no queue limit, callers wait for a slot. Capacity about 3.5 prompts/s.
+200 users at once: 0 errors, slot wait median 25.9 s, max 53 s. Steady 6/s: the wait grew
+from a median of 5.3 s to 19.0 s to 32.2 s over the minute (it never settles). Steady 3/s:
+flat, about 0.02 s.
 
 **Lab result (step 6):** filled in after the step, with the numbers.
 
