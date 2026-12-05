@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 public class FakeModel implements InferenceService {
 
     private final Semaphore slots;
+    private final int totalSlots;
     private final long firstTokenMs;
     private final long perTokenMs;
     private final int inputTokensPerMs;
@@ -31,6 +32,7 @@ public class FakeModel implements InferenceService {
                      @Value("${lab.inference.per-token-ms}") long perTokenMs,
                      @Value("${lab.inference.input-tokens-per-ms}") int inputTokensPerMs) {
         this.slots = new Semaphore(slots, true); // fair: callers get a slot in arrival order
+        this.totalSlots = slots;
         this.firstTokenMs = firstTokenMs;
         this.perTokenMs = perTokenMs;
         this.inputTokensPerMs = inputTokensPerMs;
@@ -51,6 +53,20 @@ public class FakeModel implements InferenceService {
         } finally {
             slots.release();
         }
+    }
+
+    /** Slots generating right now. */
+    public int busy() {
+        return totalSlots - slots.availablePermits();
+    }
+
+    /** Callers waiting for a free slot (an estimate, good enough to watch). */
+    public int waiting() {
+        return slots.getQueueLength();
+    }
+
+    public int totalSlots() {
+        return totalSlots;
     }
 
     /** 20..200, the same for the same prompt. */
