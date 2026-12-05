@@ -55,8 +55,8 @@ docker compose up -d
 
 Wait for `Started LabApplication`. Keep this terminal in view: the slot lines show up here.
 
-The k6 commands below are for Linux. On a Mac, replace `--network host` with
-`-e BASE_URL=http://host.docker.internal:8080`.
+The k6 commands below are for a **Mac** (Docker Desktop). On Linux, replace
+`-e BASE_URL=http://host.docker.internal:8080` with `--network host`.
 
 Every run ends with `ERRO ... thresholds on metrics 'time_to_first_word' have been
 crossed`. That is expected: the design wants the first word under 500 ms.
@@ -66,7 +66,7 @@ crossed`. That is expected: the design wants the first word under 500 ms.
 **Terminal 2.** About 10 s.
 
 ```bash
-docker run --rm -i --network host -e MODE=burst -e USERS=20 grafana/k6 run -q - < load/break-it.js
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e USERS=20 grafana/k6 run -q - < load/break-it.js
 ```
 
 You should see (your numbers will be close, not equal):
@@ -80,12 +80,16 @@ time_to_first_word.............: min=4.36s   med=6.74s   p(95)=8.83s   max=8.98s
 
 Nobody waits for a slot. The first word still takes 4 to 9 s. That is the blank screen.
 
+On a Mac, `slot_wait` shows about 0.4-0.7 s instead of 0.07 s. That is not waiting: the
+script counts everything except generation as wait, and Docker Desktop's network path plus a
+cold JVM add that much. It shrinks on a second run.
+
 ### Part B: 200 users at once, 20 slots
 
 **Terminal 2.** About 65 s.
 
 ```bash
-docker run --rm -i --network host -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/break-it.js
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/break-it.js
 ```
 
 **Terminal 1** meanwhile. The line of waiting callers drains about 20 every 6 s:
@@ -113,7 +117,7 @@ No errors. The median user waits half a minute before seeing a word.
 **Terminal 2.** 3 prompts per second (under 3.5/s). About 75 s.
 
 ```bash
-docker run --rm -i --network host -e MODE=steady -e RATE=3 grafana/k6 run -q - < load/break-it.js
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=steady -e RATE=3 grafana/k6 run -q - < load/break-it.js
 ```
 
 You should see the wait stay small in every 20 s window:
@@ -127,7 +131,7 @@ slot_wait_sent_40_60s..........: min=9.65ms  med=22.11ms p(95)=1.23s  max=2.19s
 Now 6 per second (over 3.5/s). About 110 s.
 
 ```bash
-docker run --rm -i --network host -e MODE=steady -e RATE=6 grafana/k6 run -q - < load/break-it.js
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=steady -e RATE=6 grafana/k6 run -q - < load/break-it.js
 ```
 
 You should see the wait grow with every window:
@@ -155,7 +159,7 @@ docker compose stop
 
 | You see | Why | Fix |
 | --- | --- | --- |
-| `connection refused` in k6 on a Mac | `--network host` does not reach the Mac | Use `-e BASE_URL=http://host.docker.internal:8080` instead |
+| `connection refused`, `http_req_failed ... rate=100.00%`, `chat created` 0% | k6 cannot reach the app: it is not running, or `--network host` was used on a Mac | `curl -s localhost:8080/actuator/health` must say `UP`; on a Mac use `-e BASE_URL=http://host.docker.internal:8080` |
 | `request timeout` in k6 | A wait went past 300 s | You changed RATE or slots; lower RATE |
 | Much bigger waits than below | An older run is still draining | Wait until Terminal 1 stops printing slot lines |
 | `generating` looks wrong | You changed `lab.inference.*` | The script assumes 200 ms + 50 ms per token; edit its constants too |

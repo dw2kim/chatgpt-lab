@@ -40,7 +40,8 @@ export const options = {
                   preAllocatedVUs: 300, maxVUs: 1000, gracefulStop: '5m' } }
     : { burst: { executor: 'per-vu-iterations', vus: USERS, iterations: 1, maxDuration: '5m' } },
   // The design wants the first word in under 500 ms. Expect this to fail: that is the point.
-  thresholds: { time_to_first_word: ['p(95)<500'] },
+  // Every request must succeed; otherwise the numbers mean nothing (e.g. the app is not up).
+  thresholds: { time_to_first_word: ['p(95)<500'], http_req_failed: ['rate==0'] },
   summaryTrendStats: ['min', 'med', 'p(95)', 'max'],
 };
 
@@ -50,6 +51,9 @@ export default function () {
   const sentAt = Date.now() - exec.scenario.startTime; // ms since the test started
 
   const chat = http.post(`${BASE}/chats`, null, user);
+  if (!check(chat, { 'chat created': (r) => r.status === 201 })) {
+    return; // app not reachable? see "If something goes wrong" in the step notes
+  }
   const chatId = chat.json('chatId');
 
   const content = `question number ${exec.scenario.iterationInTest} from a load test`;
