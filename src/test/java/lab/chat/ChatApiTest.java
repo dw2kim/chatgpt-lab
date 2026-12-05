@@ -1,16 +1,17 @@
 package lab.chat;
 
+import static lab.chat.ApiClient.newUser;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.UUID;
-
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,7 @@ import com.jayway.jsonpath.JsonPath;
 import lab.TestcontainersConfig;
 import lab.inference.FakeModel;
 
-/** The step 2 API against a real Postgres. The fake model runs with no delays. */
+/** Chats, history and context, against a real Postgres. The fake model runs with no delays. */
 @SpringBootTest(properties = {"lab.inference.first-token-ms=0", "lab.inference.per-token-ms=0"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
@@ -38,39 +39,23 @@ class ChatApiTest {
     @MockitoSpyBean
     FakeModel model;
 
-    @Test
-    void sendAPromptGetTheWholeAnswer() throws Exception {
-        String user = newUser();
-        long chatId = createChat(user);
+    ApiClient api;
 
-        String json = send(user, chatId, "hello there");
-
-        assertThat((String) JsonPath.read(json, "$.role")).isEqualTo("assistant");
-        String content = JsonPath.read(json, "$.content");
-        String[] tokens = content.split(" ");
-        assertThat(tokens[0]).isEqualTo("w001");
-        assertThat(tokens[tokens.length - 1]).isEqualTo("w%03d".formatted(tokens.length));
-        assertThat((Integer) JsonPath.read(json, "$.tokenCount")).isEqualTo(tokens.length);
-
-        // Both turns are saved, in order.
-        mvc.perform(get("/chats/{id}/messages", chatId).header("X-User-Id", user))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(2))
-                .andExpect(jsonPath("$.items[0].role").value("user"))
-                .andExpect(jsonPath("$.items[0].content").value("hello there"))
-                .andExpect(jsonPath("$.items[1].content").value(content));
+    @BeforeEach
+    void setUp() {
+        api = new ApiClient(mvc);
     }
 
     @Test
     void theNextPromptCarriesTheWholeChat() throws Exception {
         String user = newUser();
-        long chatId = createChat(user);
-        String firstAnswer = JsonPath.read(send(user, chatId, "my name is Daewon"), "$.content");
+        long chatId = api.createChat(user);
+        String firstAnswer = api.sendAndWait(user, chatId, "my name is Daewon");
 
-        send(user, chatId, "what is my name?");
+        api.sendAndWait(user, chatId, "what is my name?");
 
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(model, org.mockito.Mockito.atLeast(2)).generate(prompt.capture(), anyInt(), any());
+        verify(model, atLeast(2)).generate(prompt.capture(), anyInt(), any());
         assertThat(prompt.getValue()).isEqualTo("""
                 user: my name is Daewon
                 assistant: %s
@@ -78,8 +63,23 @@ class ChatApiTest {
     }
 
     @Test
+    void historyHasBothTurnsInOrder() throws Exception {
+        String user = newUser();
+        long chatId = api.createChat(user);
+        String answer = api.sendAndWait(user, chatId, "hello there");
+
+        mvc.perform(get("/chats/{id}/messages", chatId).header("X-User-Id", user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].role").value("user"))
+                .andExpect(jsonPath("$.items[0].content").value("hello there"))
+                .andExpect(jsonPath("$.items[1].role").value("assistant"))
+                .andExpect(jsonPath("$.items[1].content").value(answer));
+    }
+
+    @Test
     void anotherUsersChatIsNotFound() throws Exception {
-        long chatId = createChat(newUser());
+        long chatId = api.createChat(newUser());
         String stranger = newUser();
 
         mvc.perform(get("/chats/{id}/messages", chatId).header("X-User-Id", stranger))
@@ -92,10 +92,10 @@ class ChatApiTest {
     @Test
     void chatListIsMostRecentFirstAndPaged() throws Exception {
         String user = newUser();
-        long a = createChat(user);
-        long b = createChat(user);
-        long c = createChat(user);
-        send(user, a, "bring chat a to the top");
+        long a = api.createChat(user);
+        long b = api.createChat(user);
+        long c = api.createChat(user);
+        api.sendAndWait(user, a, "bring chat a to the top");
 
         String page1 = mvc.perform(get("/chats?limit=2").header("X-User-Id", user))
                 .andExpect(status().isOk())
@@ -116,24 +116,5 @@ class ChatApiTest {
         mvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
-    }
-
-    private String newUser() {
-        return "user-" + UUID.randomUUID();
-    }
-
-    private long createChat(String user) throws Exception {
-        String json = mvc.perform(post("/chats").header("X-User-Id", user))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return ((Number) JsonPath.read(json, "$.chatId")).longValue();
-    }
-
-    private String send(String user, long chatId, String content) throws Exception {
-        return mvc.perform(post("/chats/{id}/messages", chatId).header("X-User-Id", user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"" + content + "\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
     }
 }

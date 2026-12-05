@@ -1,3 +1,6 @@
+// Step 3 only: break the naive (synchronous) app. From step 4 on, POST returns a run id and
+// this script no longer fits; use load/stream.js (same MODE=burst|steady options).
+//
 // Step 3: break the naive app. Many users send a prompt; 20 fake GPU slots; nobody is turned away.
 //
 // Two modes (pass with -e):

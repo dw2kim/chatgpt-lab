@@ -22,10 +22,12 @@ class ChatController {
 
     private final ChatService chats;
     private final ChatStore store;
+    private final RunService runs;
 
-    ChatController(ChatService chats, ChatStore store) {
+    ChatController(ChatService chats, ChatStore store, RunService runs) {
         this.chats = chats;
         this.store = store;
+        this.runs = runs;
     }
 
     record SendRequest(String content) {
@@ -37,14 +39,18 @@ class ChatController {
         return Map.of("chatId", store.createChat(userId));
     }
 
-    /** Step 2: waits for the whole answer and returns the assistant message. */
+    /**
+     * Step 4: returns { runId } at once (202 Accepted: the answer is on its way). Follow it with
+     * GET /runs/{runId}/stream (SSE) or GET /runs/{runId}/tokens (polling).
+     */
     @PostMapping("/chats/{chatId}/messages")
-    Message send(@RequestHeader("X-User-Id") String userId, @PathVariable long chatId,
-                 @RequestBody SendRequest body) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String, Long> send(@RequestHeader("X-User-Id") String userId, @PathVariable long chatId,
+                           @RequestBody SendRequest body) {
         if (body.content() == null || body.content().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content is empty");
         }
-        return chats.send(userId, chatId, body.content());
+        return Map.of("runId", runs.start(userId, chatId, body.content()));
     }
 
     @GetMapping("/chats")

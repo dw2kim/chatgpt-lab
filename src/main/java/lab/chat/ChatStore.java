@@ -41,23 +41,29 @@ public class ChatStore {
     /** Saves one message and bumps the chat's updated_at, so it moves to the top of the list. */
     @Transactional
     public Message addMessage(long chatId, String role, String content) {
+        return addMessage(chatId, role, content, null);
+    }
+
+    /** runId: the run that produced this answer (assistant messages), else null. */
+    @Transactional
+    public Message addMessage(long chatId, String role, String content, Long runId) {
         db.sql("""
                 UPDATE chats SET updated_at = now(), title = coalesce(title, left(:content, 40))
                 WHERE id = :chatId""")
                 .param("chatId", chatId).param("content", content).update();
         return db.sql("""
-                INSERT INTO messages (chat_id, role, content, token_count)
-                VALUES (:chatId, :role, :content, :tokens)
-                RETURNING id, chat_id, role, content, token_count, created_at""")
+                INSERT INTO messages (chat_id, role, content, token_count, run_id)
+                VALUES (:chatId, :role, :content, :tokens, :runId)
+                RETURNING id, chat_id, role, content, token_count, run_id, created_at""")
                 .param("chatId", chatId).param("role", role).param("content", content)
-                .param("tokens", InferenceService.countTokens(content))
+                .param("tokens", InferenceService.countTokens(content)).param("runId", runId)
                 .query(Message.class).single();
     }
 
-    /** The whole chat, oldest first: the context for the next prompt (step 2: no limit). */
+    /** The whole chat, oldest first: the context for the next prompt (no limit yet). */
     public List<Message> allMessages(long chatId) {
         return db.sql("""
-                SELECT id, chat_id, role, content, token_count, created_at FROM messages
+                SELECT id, chat_id, role, content, token_count, run_id, created_at FROM messages
                 WHERE chat_id = :chatId ORDER BY id""")
                 .param("chatId", chatId).query(Message.class).list();
     }
@@ -88,7 +94,7 @@ public class ChatStore {
     /** One chat's messages, oldest first. The cursor is the id of the last message seen. */
     public Page<Message> listMessages(long chatId, Long cursor, int limit) {
         List<Message> messages = db.sql("""
-                SELECT id, chat_id, role, content, token_count, created_at FROM messages
+                SELECT id, chat_id, role, content, token_count, run_id, created_at FROM messages
                 WHERE chat_id = :chatId AND id > :afterId
                 ORDER BY id
                 LIMIT :limit""")

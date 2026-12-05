@@ -12,6 +12,7 @@ is our stand-in for that token. Chat ownership is still checked on every request
 | POST | `/chats` | `{}` | `{ chatId }` | FR1 |
 | POST | `/chats/{chatId}/messages` | `{ content }` | step 2: the assistant `Message` (waits for the whole answer). From step 4: `{ runId }` at once. | FR1 |
 | GET | `/runs/{runId}/stream` | `Last-Event-ID` header (step 5) | SSE: one event per token delta, then `done` | FR1, NFR1, NFR2 |
+| GET | `/runs/{runId}/tokens` | `after` (tokens already seen) | `{ tokens, next, status }` | step 4 only: polling, to compare with SSE |
 | POST | `/runs/{runId}/cancel` | none | `{ status }` | deep dive 6 |
 | GET | `/chats` | `cursor`, `limit` (default 20, max 100) | `{ items: Chat[], nextCursor }`, newest activity first | FR2 |
 | GET | `/chats/{chatId}/messages` | `cursor`, `limit` (default 50, max 100) | `{ items: Message[], nextCursor }`, oldest first | FR2 |
@@ -28,7 +29,7 @@ client must send mid-stream (like stop) goes in a separate request, because SSE 
 
 | Step | Change |
 | --- | --- |
-| 4 | `POST .../messages` stops waiting and returns `{ runId }`. `GET /runs/{runId}/stream` appears. |
+| 4 | `POST .../messages` stops waiting and returns `{ runId }` at once (202). `GET /runs/{runId}/stream` appears, plus the polling endpoint to compare against. |
 | 5 | The stream accepts `Last-Event-ID` so a reconnect resumes where it stopped. |
 | 6, 7 | `POST .../messages` can answer 429 when we are over capacity or over budget. |
 | 9 | `POST /runs/{runId}/cancel` appears. |
