@@ -33,7 +33,11 @@ client follows `GET /runs/{runId}/stream`.
 first word was 4.4-9.0 s (median 6.7 s): it equals the whole generation. Target is
 500 ms. See `docs/steps/step-03-break-it.md`.
 
-**Lab result (step 4):** filled in after the step, with the numbers.
+**Lab result (step 4):** 20 users, enough slots. SSE: first word 264 ms median, 289 ms
+p95, 1 request per answer. Polling every 300 ms: 344 / 361 ms, 23.5 requests per answer,
+tokens in lumps of 6. Polling every 1 s: 1.04 s, misses the target. With 200 users,
+polling made 21,250 requests (16,983 empty) and SSE 600; both still waited about 24 s
+(median) for a slot. Decision: SSE (ADR-0004). See `docs/steps/step-04-streaming.md`.
 
 ---
 
