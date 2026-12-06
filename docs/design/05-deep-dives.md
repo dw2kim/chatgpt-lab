@@ -68,7 +68,13 @@ invariant: with Pub/Sub we drop the connection mid-answer and count the missing 
 **Measure:** tokens missing or repeated after N forced reconnects (expect many with Pub/Sub,
 zero with Stream), memory per stream with MAXLEN.
 
-**Lab result (step 5):** filled in after the step, with the numbers.
+**Lab result (step 5):** every stream dropped after 1 s, the client back 1 s later with its
+last id. 20 users: Pub/Sub broke 14 of 20 answers and lost 779 of 1,866 tokens (42%); even
+an instant reconnect lost about 2 tokens per answer. Redis Stream: 0 missing, 0 repeated,
+also with 200 users (19,850 tokens, median 13 reconnects each) and with each reconnect on
+another instance. Entry id = token number, so `Last-Event-ID: 7` becomes `XREAD ... 7-0`.
+Time to first word unchanged (249 / 267 ms). A 197-token stream is about 7 KB. Decision:
+Redis Stream (ADR-0005). See `docs/steps/step-05-reconnect.md`.
 
 ---
 

@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -16,15 +15,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.jayway.jsonpath.JsonPath;
-
 import lab.TestcontainersConfig;
 
-/** Step 4: a prompt starts a Run; its tokens arrive by SSE or polling. Real Postgres. */
+/** Step 4: a prompt starts a Run; its tokens arrive by SSE. Real Postgres and Redis. */
 @SpringBootTest(properties = {"lab.inference.first-token-ms=0", "lab.inference.per-token-ms=0"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
@@ -35,6 +33,9 @@ class RunApiTest {
 
     @Autowired
     JdbcClient db;
+
+    @Autowired
+    TokenChannel channel;
 
     ApiClient api;
 
@@ -91,26 +92,25 @@ class RunApiTest {
     }
 
     @Test
-    void pollingGivesTheSameTokens() throws Exception {
+    void aReconnectAfterTheEndGetsTheRestFromPostgres() throws Exception {
         String user = newUser();
         long runId = api.send(user, api.createChat(user), "hello there");
+        List<String> all = tokensOf(api.stream(user, runId));
 
-        List<String> polled = new ArrayList<>();
-        String state = "running";
-        int after = 0;
-        while (state.equals("running")) {
-            String json = mvc.perform(get("/runs/{id}/tokens", runId).param("after", String.valueOf(after))
-                            .header("X-User-Id", user))
-                    .andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString();
-            List<String> tokens = JsonPath.read(json, "$.tokens");
-            polled.addAll(tokens);
-            after = JsonPath.read(json, "$.next");
-            state = JsonPath.read(json, "$.status");
-        }
+        String rest = api.stream(user, runId, 10, 60_000);
 
-        assertThat(state).isEqualTo("done");
-        assertThat(polled).isEqualTo(tokensOf(api.stream(user, runId)));
+        assertThat(tokensOf(rest)).isEqualTo(all.subList(10, all.size()));
+        assertThat(rest).startsWith("id: 11\n").endsWith("event: done\ndata: \n\n");
+    }
+
+    @Test
+    void theStreamStoresEachTokenNumberOnce() {
+        long runId = 1_000_000 + System.nanoTime() % 1_000_000; // a run nobody else uses
+        channel.publish(runId, 1, "w001");
+
+        // Redis refuses an entry id that is not larger than the last one: no repeats, ever.
+        assertThatThrownBy(() -> channel.publish(runId, 1, "w001"))
+                .isInstanceOf(DataAccessException.class);
     }
 
     @Test
@@ -119,8 +119,6 @@ class RunApiTest {
         long runId = api.send(user, api.createChat(user), "hello there");
 
         mvc.perform(get("/runs/{id}/stream", runId).header("X-User-Id", newUser()))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/runs/{id}/tokens", runId).header("X-User-Id", newUser()))
                 .andExpect(status().isNotFound());
     }
 }

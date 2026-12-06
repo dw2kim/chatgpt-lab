@@ -21,8 +21,8 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 | 1 | [The problem, on paper](docs/steps/step-01-the-problem.md) (no code) | Read, answer 3 questions | Done |
 | 2 | [The naive app](docs/steps/step-02-naive-app.md): synchronous, fake model | Send a prompt, see it work | Done |
 | 3 | [Break it](docs/steps/step-03-break-it.md): blank screen and overload | Run the load test, count what went wrong | Done |
-| 4 | [Stream tokens](docs/steps/step-04-streaming.md): polling vs SSE | Run each, compare TTFT | Ready to review |
-| 5 | Survive reconnects: Pub/Sub vs Redis Stream | Drop the connection, count missing tokens | To do |
+| 4 | [Stream tokens](docs/steps/step-04-streaming.md): polling vs SSE | Run each, compare TTFT | Done |
+| 5 | [Survive reconnects](docs/steps/step-05-reconnect.md): Pub/Sub vs Redis Stream | Drop the connection, count missing tokens | Ready to review |
 | 6 | Queue the GPUs: none / queue / bounded | Run each at 200 users on 20 slots | To do |
 | 7 | Fair sharing: flat / per-user / token budget + tiers | One heavy user vs many light ones | To do |
 | 8 | Long chats: replay / truncate / rolling summary | Compare input tokens over 50 turns | To do |

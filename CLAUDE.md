@@ -140,5 +140,9 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=steady -e RATE=6 grafana/k6 run -q - < load/break-it.js     # step 3: 6 prompts/s for 60 s, over capacity (Mac)
 docker run --rm -i --network host -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/break-it.js   # step 3: same on Linux (step 3's sync API only)
 curl -sN localhost:8080/runs/1/stream -H 'X-User-Id: daewon'   # step 4: follow run 1's tokens (SSE)
-docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e TRANSPORT=sse -e USERS=20 grafana/k6 run -q - < load/stream.js   # step 4: SSE (or TRANSPORT=poll POLL_MS=300); MODE=steady RATE=6 as in step 3
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e TRANSPORT=sse -e USERS=20 grafana/k6 run -q - < load/stream.js   # step 4: SSE (TRANSPORT=poll: step 4 branch only); MODE=steady RATE=6 as in step 3
+curl -sN localhost:8080/runs/1/stream -H 'X-User-Id: daewon' -H 'Last-Event-ID: 36'   # step 5: resume after token 36
+LAB_CHAT_TOKEN_CHANNEL=pubsub ./mvnw spring-boot:run   # step 5: Pub/Sub instead of the Redis Stream (break it)
+PORT=8081 ./mvnw spring-boot:run   # step 5: a second instance (Terminal 3)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/reconnect.js   # step 5: drop every stream, count missing tokens; BASE_URL=a,b for two instances
 ```

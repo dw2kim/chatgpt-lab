@@ -50,6 +50,25 @@ final class ApiClient {
                 .andReturn().getResponse().getContentAsString();
     }
 
+    /** Step 5: one connection that resumes after {@code lastEventId} and ends after about {@code dropAfterMs}. */
+    String stream(String user, long runId, int lastEventId, long dropAfterMs) throws Exception {
+        return mvc.perform(get("/runs/{id}/stream", runId).header("X-User-Id", user)
+                        .header("Last-Event-ID", lastEventId).param("dropAfterMs", String.valueOf(dropAfterMs)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    /** The id of the last token event in an SSE body, or {@code otherwise} if it has none. */
+    static int lastIdOf(String sse, int otherwise) {
+        int last = otherwise;
+        for (String event : sse.split("\n\n")) {
+            if (event.startsWith("id: ")) {
+                last = Integer.parseInt(event.substring(4, event.indexOf('\n')));
+            }
+        }
+        return last;
+    }
+
     /** The tokens in an SSE body: every "data: x" line that is not the end event's. */
     static List<String> tokensOf(String sse) {
         List<String> tokens = new ArrayList<>();
