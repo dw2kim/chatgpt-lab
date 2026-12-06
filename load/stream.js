@@ -2,6 +2,7 @@
 //
 //   TRANSPORT=sse              follow GET /runs/{id}/stream (one request, held open)
 //   TRANSPORT=poll POLL_MS=300 ask GET /runs/{id}/tokens?after=N every POLL_MS ms
+//                              (step 4 only: the polling endpoint was removed in step 5)
 //   MODE=burst USERS=20        everyone sends one prompt at the same moment (default)
 //   MODE=steady RATE=6         RATE new prompts per second for 60 s (as in step 3)
 //

@@ -4,7 +4,7 @@
 | --- | --- |
 | [`design/`](design/) | The system design we are implementing. Source of truth. |
 | [`steps/`](steps/) | One short note per lab step: what we did, the numbers, three things to understand. |
-| [`decisions/`](decisions/) | Short ADRs for choices between real alternatives: [0001 follow the framework](decisions/0001-follow-the-framework.md), [0002 Java + Spring Boot](decisions/0002-java-spring-boot.md), [0003 fake inference service](decisions/0003-fake-inference-service.md), [0004 SSE for tokens](decisions/0004-sse-for-tokens.md). |
+| [`decisions/`](decisions/) | Short ADRs for choices between real alternatives: [0001 follow the framework](decisions/0001-follow-the-framework.md), [0002 Java + Spring Boot](decisions/0002-java-spring-boot.md), [0003 fake inference service](decisions/0003-fake-inference-service.md), [0004 SSE for tokens](decisions/0004-sse-for-tokens.md), [0005 Redis Stream for tokens](decisions/0005-redis-stream-for-tokens.md). |
 | [`deploy.md`](deploy.md) | Render, free plans: app + Postgres + Redis. |
 | [`deploy-aws.md`](deploy-aws.md) | AWS with Terraform: ECS Fargate, RDS, ElastiCache, load balancer. |
 

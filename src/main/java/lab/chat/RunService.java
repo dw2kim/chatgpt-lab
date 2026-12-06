@@ -15,7 +15,11 @@ import lab.inference.InferenceService;
 /**
  * Step 4: sending a prompt no longer waits for the answer. It saves the prompt, creates a Run,
  * starts generation in the background, and returns the run id at once. The browser then follows
- * the tokens (SSE or polling, see RunController).
+ * the tokens (SSE, see RunController).
+ *
+ * <p>Step 5: tokens go to Redis ({@link TokenChannel}), not to this app's memory, so any instance
+ * can stream them. In this lab the instance that took the prompt also generates the answer: it
+ * plays the GPU worker.
  */
 @Service
 public class RunService {
@@ -24,17 +28,17 @@ public class RunService {
 
     private final ChatStore chats;
     private final RunStore runs;
-    private final TokenBuffer buffer;
+    private final TokenChannel channel;
     private final InferenceService model;
     private final int maxOutputTokens;
     // One cheap virtual thread per answer being generated (or waiting for a GPU slot).
     private final ExecutorService generators = Executors.newVirtualThreadPerTaskExecutor();
 
-    RunService(ChatStore chats, RunStore runs, TokenBuffer buffer, InferenceService model,
+    RunService(ChatStore chats, RunStore runs, TokenChannel channel, InferenceService model,
                @Value("${lab.chat.max-output-tokens}") int maxOutputTokens) {
         this.chats = chats;
         this.runs = runs;
-        this.buffer = buffer;
+        this.channel = channel;
         this.model = model;
         this.maxOutputTokens = maxOutputTokens;
     }
@@ -47,29 +51,29 @@ public class RunService {
         String fullPrompt = ChatService.buildPrompt(chats.allMessages(chatId));
         long runId = runs.createRun(chatId, prompt.id(), InferenceService.countTokens(fullPrompt));
 
-        buffer.open(runId); // before we return the id, so a reader can never come too early
         generators.submit(() -> generate(runId, chatId, fullPrompt));
         return runId;
     }
 
     private void generate(long runId, long chatId, String prompt) {
+        StringBuilder answer = new StringBuilder();
+        int[] count = {0};
         try {
-            StringBuilder answer = new StringBuilder();
-            int[] count = {0};
             model.generate(prompt, maxOutputTokens, token -> {
-                if (count[0]++ == 0) {
+                if (count[0] == 0) {
                     runs.markStreaming(runId); // the first token: we got a GPU slot
                 }
+                count[0]++;
                 answer.append(answer.isEmpty() ? "" : " ").append(token);
-                buffer.append(runId, token);
+                channel.publish(runId, count[0], token); // token number 1, 2, 3...
             });
             // Save first, then tell readers: when they see "done", the answer is in Postgres.
             runs.finish(runId, chatId, answer.toString(), count[0]);
-            buffer.end(runId, "done");
+            channel.end(runId, count[0], "done");
         } catch (RuntimeException e) {
             log.warn("run {} failed", runId, e);
             runs.markFailed(runId);
-            buffer.end(runId, "failed");
+            channel.end(runId, count[0], "failed");
         }
     }
 
