@@ -37,4 +37,4 @@ WebSocket is not built: it would match SSE on speed and adds nothing we use.
   background, independent of any connection.
 - Tokens are kept in the app's memory (`TokenBuffer`). If the app restarts mid-answer, live
   tokens are lost. Step 5 moves them to Redis and adds resume (`Last-Event-ID`).
-- The polling endpoint stays, to compare against.
+- The polling endpoint stays, to compare against. (Removed in step 5, ADR-0005.)

@@ -2,104 +2,102 @@ package lab.chat;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.util.Arrays;
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Step 4: two ways for the browser to follow a run's tokens. Both read the same TokenBuffer;
- * only the transport differs (docs/design/05-deep-dives.md section 1).
+ * Step 4: follow a run's tokens with Server-Sent Events (ADR-0004).
+ * Step 5: resume after a dropped connection, on any instance, with {@code Last-Event-ID}.
  */
 @RestController
 class RunController {
 
     private final RunService runs;
     private final RunStore store;
-    private final TokenBuffer buffer;
+    private final TokenChannel channel;
 
-    RunController(RunService runs, RunStore store, TokenBuffer buffer) {
+    RunController(RunService runs, RunStore store, TokenChannel channel) {
         this.runs = runs;
         this.store = store;
-        this.buffer = buffer;
+        this.channel = channel;
     }
 
     /**
-     * Server-Sent Events: one HTTP response, held open. Each token is written the moment it
-     * exists, as "id: 7\ndata: w007\n\n". At the end: "event: done". Plain blocking code: it
-     * runs on a virtual thread, so a waiting connection costs almost nothing.
+     * One HTTP response, held open. Each token is written the moment it arrives, as
+     * "id: 7\ndata: w007\n\n". At the end: "event: done".
+     *
+     * <p>Step 5: a browser that lost the connection reconnects by itself and sends the last id
+     * it saw in the {@code Last-Event-ID} header. We continue after that token. With the Redis
+     * Stream nothing is missed; with Pub/Sub, whatever was sent in between is gone.
+     *
+     * <p>{@code dropAfterMs} is for the lab only: end this response after about that many ms, as
+     * if the connection dropped (a deploy, a load balancer, a train tunnel). The client must
+     * reconnect to get the rest.
      */
     @GetMapping("/runs/{runId}/stream")
     void stream(@RequestHeader("X-User-Id") String userId, @PathVariable long runId,
+                @RequestHeader(value = "Last-Event-ID", defaultValue = "0") int lastEventId,
+                @RequestParam(required = false) Long dropAfterMs,
                 HttpServletResponse response) throws IOException, InterruptedException {
-        runs.requireRun(runId, userId);
+        Run run = runs.requireRun(runId, userId);
         response.setContentType("text/event-stream");
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-cache");
         PrintWriter out = response.getWriter();
+        int sent = Math.max(0, lastEventId);
+        long dropAt = dropAfterMs == null ? Long.MAX_VALUE : System.currentTimeMillis() + dropAfterMs;
 
-        int sent = 0;
-        while (true) {
-            TokenBuffer.Slice slice = buffer.await(runId, sent);
-            if (slice == null) {
-                slice = fromPostgres(runId, userId, sent);
+        if (ended(run.status())) { // finished before we came: the answer is in Postgres
+            fromPostgres(out, run, sent);
+            return;
+        }
+        try (TokenChannel.Reader reader = channel.reader(runId, sent)) {
+            while (System.currentTimeMillis() < dropAt) {
+                List<TokenChannel.Event> events = reader.next(); // waits up to 1 s
+                if (events.isEmpty()) {
+                    // Nothing for a second: still waiting for a GPU slot, or did the run end
+                    // without us hearing it (Pub/Sub can miss the end too)? Ask Postgres.
+                    Run now = runs.requireRun(runId, userId);
+                    if (ended(now.status())) {
+                        fromPostgres(out, now, sent);
+                        return;
+                    }
+                    continue;
+                }
+                for (TokenChannel.Event e : events) {
+                    if (e.isEnd()) {
+                        out.write("event: " + e.end() + "\ndata: \n\n");
+                        out.flush();
+                        return;
+                    }
+                    out.write("id: " + e.seq() + "\ndata: " + e.token() + "\n\n");
+                    sent = e.seq();
+                }
+                out.flush(); // nothing reaches the browser (not even the headers) until this
             }
-            for (String token : slice.tokens()) {
-                sent++;
-                out.write("id: " + sent + "\ndata: " + token + "\n\n");
-            }
-            if (slice.ended()) {
-                out.write("event: " + slice.endStatus() + "\ndata: \n\n");
-                out.flush();
-                return;
-            }
-            out.flush(); // nothing reaches the browser (not even the headers) until this
         }
     }
 
-    record Poll(List<String> tokens, int next, String status) {
+    private static boolean ended(String status) {
+        return status.equals("done") || status.equals("failed") || status.equals("cancelled");
     }
 
-    /**
-     * Polling: "anything new after token N?" Answers at once with what is there (often nothing
-     * yet). The client asks again every few hundred ms. Every poll is a full HTTP request and an
-     * ownership check in Postgres.
-     */
-    @GetMapping("/runs/{runId}/tokens")
-    Poll poll(@RequestHeader("X-User-Id") String userId, @PathVariable long runId,
-              @RequestParam(defaultValue = "0") int after) {
-        runs.requireRun(runId, userId);
-        TokenBuffer.Slice slice = buffer.read(runId, after);
-        if (slice == null) {
-            slice = fromPostgres(runId, userId, after);
-        }
-        return new Poll(slice.tokens(), after + slice.tokens().size(),
-                slice.ended() ? slice.endStatus() : "running");
-    }
-
-    /**
-     * The run is not in memory any more: it ended over 60 s ago, so its answer is in Postgres.
-     * If it never ended (the app restarted mid-answer), the live tokens are lost: step 5.
-     */
-    private TokenBuffer.Slice fromPostgres(long runId, String userId, int after) {
-        Run run = runs.requireRun(runId, userId);
-        return switch (run.status()) {
-            case "done" -> {
-                String[] words = store.answerOf(runId).orElseThrow().content().split(" ");
-                List<String> all = Arrays.asList(words);
-                yield new TokenBuffer.Slice(all.subList(Math.min(after, all.size()), all.size()), "done");
+    /** The saved answer, from token {@code after + 1} on (Postgres is the record). */
+    private void fromPostgres(PrintWriter out, Run run, int after) {
+        if (run.status().equals("done")) {
+            String[] words = store.answerOf(run.id()).orElseThrow().content().split(" ");
+            for (int i = after; i < words.length; i++) {
+                out.write("id: " + (i + 1) + "\ndata: " + words[i] + "\n\n");
             }
-            case "failed" -> new TokenBuffer.Slice(List.of(), "failed");
-            default -> throw new ResponseStatusException(HttpStatus.GONE,
-                    "run " + runId + " is " + run.status() + " but its live tokens are gone");
-        };
+        }
+        out.write("event: " + run.status() + "\ndata: \n\n");
+        out.flush();
     }
 }
