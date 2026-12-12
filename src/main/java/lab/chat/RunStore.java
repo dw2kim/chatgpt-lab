@@ -37,6 +37,22 @@ public class RunStore {
                 .query(Run.class).optional();
     }
 
+    /** Step 6: the run by id alone, for a GPU worker (it has no user to check). */
+    public Optional<Run> findRun(long runId) {
+        return db.sql("""
+                SELECT id, chat_id, message_id, status, model, input_tokens, output_tokens, created_at
+                FROM runs WHERE id = :runId""")
+                .param("runId", runId).query(Run.class).optional();
+    }
+
+    /** Step 6: the queue refused this run. Delete it and its prompt, as if it was never sent. */
+    @Transactional
+    public void forget(long runId) {
+        long messageId = db.sql("DELETE FROM runs WHERE id = :runId RETURNING message_id")
+                .param("runId", runId).query(Long.class).single();
+        db.sql("DELETE FROM messages WHERE id = :messageId").param("messageId", messageId).update();
+    }
+
     public void markStreaming(long runId) {
         setStatus(runId, "streaming");
     }

@@ -153,4 +153,6 @@ PORT=8081 ./mvnw spring-boot:run   # step 5: a second instance (Terminal 3)
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/reconnect.js   # step 5: drop every stream, count missing tokens; BASE_URL=a,b for two instances
 npm --prefix web install   # step 5w: once, the web client's packages
 npm --prefix web run dev   # step 5w: web client on :5173 (Terminal 3), needs the app on :8080
+LAB_CHAT_QUEUE=none ./mvnw spring-boot:run   # step 6: no queue (as in steps 2-5); also queue | bounded (default)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/queue.js   # step 6: first word and 429s; MODE=steady RATE=6 too
 ```
