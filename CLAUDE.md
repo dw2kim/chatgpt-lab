@@ -101,6 +101,7 @@ state; do commit `.terraform.lock.hcl`. Never run load tests against the cloud.
 | Request queue (step 6) | Redis |
 | Rate limiter (step 7) | Redis token bucket inside the Chat Service |
 | API gateway / load balancer / CDN | Out of scope; mentioned in notes only |
+| Web client | `web/`: Vite + React + TypeScript, dev server proxies to :8080 (ADR-0006) |
 
 **Application:**
 
@@ -117,6 +118,11 @@ state; do commit `.terraform.lock.hcl`. Never run load tests against the cloud.
 
 Layout: one package per service idea under `src/main/java/lab/`: `lab.inference` (the fake
 model) and `lab.chat` (the Chat Service).
+
+**Web client (`web/`):** a companion, not the lesson. Each backend step may get a small web
+part in the same branch and notes ("Web" section, Terminal 3 = `web/`). The web part follows
+its backend step, never leads it, and never needs a backend change of its own. Step 05w
+caught up on steps 2-5.
 
 ## Commands
 
@@ -145,4 +151,6 @@ curl -sN localhost:8080/runs/1/stream -H 'X-User-Id: daewon' -H 'Last-Event-ID: 
 LAB_CHAT_TOKEN_CHANNEL=pubsub ./mvnw spring-boot:run   # step 5: Pub/Sub instead of the Redis Stream (break it)
 PORT=8081 ./mvnw spring-boot:run   # step 5: a second instance (Terminal 3)
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/reconnect.js   # step 5: drop every stream, count missing tokens; BASE_URL=a,b for two instances
+npm --prefix web install   # step 5w: once, the web client's packages
+npm --prefix web run dev   # step 5w: web client on :5173 (Terminal 3), needs the app on :8080
 ```
