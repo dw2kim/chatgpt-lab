@@ -38,6 +38,18 @@ public class ChatStore {
                 .query(Chat.class).optional();
     }
 
+    /** Step 7: the user's tier (free, plus, pro). A user we have never seen is free. */
+    public String tierOf(String userId) {
+        return db.sql("SELECT tier FROM users WHERE id = :userId")
+                .param("userId", userId).query(String.class).optional().orElse("free");
+    }
+
+    /** Step 7: who owns this chat (a GPU worker knows only the run). */
+    public String ownerOf(long chatId) {
+        return db.sql("SELECT user_id FROM chats WHERE id = :chatId")
+                .param("chatId", chatId).query(String.class).single();
+    }
+
     /** Saves one message and bumps the chat's updated_at, so it moves to the top of the list. */
     @Transactional
     public Message addMessage(long chatId, String role, String content) {

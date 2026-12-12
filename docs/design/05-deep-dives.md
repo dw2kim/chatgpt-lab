@@ -139,12 +139,28 @@ tiers feel it when things are tight).
 The limiter lives in the Chat Service, not the gateway, because only the Chat Service
 knows the prompt size after it assembles the prompt.
 
-**Built and measured:** all three (step 7), with the fake model's token counts.
+**Built and measured:** all three limits in step 7, with the fake model's token counts. One
+token bucket in Redis (a Lua script) used three ways: one bucket for everyone, one per user
+counting requests, one per user counting tokens (sized by tier). The tier priority queue is
+its own step, 7b: limits decide **who may send**, priority decides **who goes first**, and
+each needs its own measurements.
 
 **Measure:** with one heavy user plus many light users, how many light requests get 429 or
 wait long, per option. Free vs Pro TTFT when the pool is full.
 
-**Lab result (step 7):** filled in after the step, with the numbers.
+**Lab result (step 7):** 3 heavy users (10,000-word prompts, ~200-token answers) and 30
+light users (short prompts, ~20-token answers), 60 s, 20 slots, bounded queue
+(`docs/steps/step-07-fair-sharing.md`):
+
+| Limit | Light accepted | Light first word med / p95 | Heavy accepted | Heavy share of GPU time |
+| --- | --- | --- | --- | --- |
+| None | 105 / 180 | 5.7 / 8.5 s | 111 / 181 | 91% |
+| Flat (4/s) | 108 / 181 (20 refused by the limit) | 5.2 / 8.0 s | 111 / 180 | 90% |
+| Per user (1/s) | 99 / 181 | 5.8 / 9.1 s | 113 / 180 | 91% |
+| Token budget | 181 / 181 | 0.22 / 0.24 s | 9 / 181 | 32% |
+
+Counting requests could not protect light users: a heavy prompt costs ten light ones.
+Counting tokens did. Free vs Pro wait when the pool is full: step 7b (priority).
 
 ---
 

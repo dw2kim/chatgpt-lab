@@ -26,14 +26,16 @@ class RunWorker {
     private final RunStore runs;
     private final TokenChannel channel;
     private final InferenceService model;
+    private final RateLimiter limiter;
     private final int maxOutputTokens;
 
     RunWorker(ChatStore chats, RunStore runs, TokenChannel channel, InferenceService model,
-              @Value("${lab.chat.max-output-tokens}") int maxOutputTokens) {
+              RateLimiter limiter, @Value("${lab.chat.max-output-tokens}") int maxOutputTokens) {
         this.chats = chats;
         this.runs = runs;
         this.channel = channel;
         this.model = model;
+        this.limiter = limiter;
         this.maxOutputTokens = maxOutputTokens;
     }
 
@@ -45,11 +47,13 @@ class RunWorker {
     void run(long runId) {
         StringBuilder answer = new StringBuilder();
         int[] count = {0};
+        String userId = null;
         try {
             Run run = runs.findRun(runId).orElse(null);
             if (run == null || !run.status().equals("queued")) {
                 return; // gone, or already taken: nothing to do
             }
+            userId = chats.ownerOf(run.chatId());
             List<Message> history = chats.allMessages(run.chatId()).stream()
                     .filter(m -> m.id() <= run.messageId()).toList();
             String prompt = ChatService.buildPrompt(history);
@@ -72,6 +76,14 @@ class RunWorker {
                 channel.end(runId, count[0], "failed");
             } catch (RuntimeException again) {
                 log.error("run {} could not be marked failed; it stays stuck", runId, again);
+            }
+        }
+        // Step 7: done or failed, the user pays only for the tokens made; give back the rest.
+        if (userId != null) {
+            try {
+                limiter.finished(userId, count[0]);
+            } catch (RuntimeException e) {
+                log.warn("run {}: could not give back unused tokens", runId, e);
             }
         }
     }
