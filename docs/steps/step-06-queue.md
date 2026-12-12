@@ -15,7 +15,8 @@ and cap its length, so overload gets a fast "no" (429) instead of an endless wai
     slot takes the next run. No limit.
   - `bounded` (default): the same list, but at most `lab.chat.queue-max` (20) runs may wait.
     The next prompt gets **429 "at capacity, try again in a few seconds"**, and its message
-    and run are deleted, so the chat shows nothing of it.
+    and run are deleted, and the chat's title and place in the list are put back, so the chat
+    shows nothing of it.
 - **One Lua script** checks the length and pushes in one step. Without it, 200 requests at
   once could all see "19 waiting" and all push.
 - **`RunWorker`**: the generation code from `RunService`, moved. It needs only the run id:
@@ -23,7 +24,8 @@ and cap its length, so overload gets a fast "no" (429) instead of an endless wai
 - `BoundedQueueTest`: 2 slots, room for 2 more, 8 prompts. At most 4 are taken; the rest get
   429 and leave no message and no run behind; every taken run gives one whole answer.
 - `load/queue.js` (k6): counts accepted prompts and 429s, the time to the first word, and
-  checks every answer token by token. A 429 is an expected answer here, not an error.
+  checks every answer: the stream must end with `done` and match the answer saved in Postgres.
+  A 429 is an expected answer here, not an error.
 - Every 2 s, while runs wait, the app logs `queue: N runs waiting`.
 
 Different from the source: there, the queue sits between the Chat Service and separate GPU
@@ -173,12 +175,13 @@ time_to_first_word.............: min=557ms med=13.86s p(95)=25.66s max=28.01s
 
 ### Part C: a full queue says 429
 
-First by hand, with a tiny GPU: 1 slot, room for 1 waiting run, slow tokens.
+First by hand, with a tiny GPU: 1 slot, room for 1 waiting run, and slow tokens (500 ms
+each), so the first answer takes about 100 s and you have time to type.
 
 **Terminal 1.** Ctrl+C, then:
 
 ```bash
-LAB_INFERENCE_SLOTS=1 LAB_CHAT_QUEUE_MAX=1 LAB_INFERENCE_PER_TOKEN_MS=150 ./mvnw spring-boot:run
+LAB_INFERENCE_SLOTS=1 LAB_CHAT_QUEUE_MAX=1 LAB_INFERENCE_PER_TOKEN_MS=500 ./mvnw spring-boot:run
 ```
 
 The queue is `bounded`, the default.
@@ -209,7 +212,7 @@ curl -s -w ' %{http_code}\n' -X POST localhost:8080/chats/1/messages -H 'X-User-
 curl -s -w ' %{http_code}\n' -X POST localhost:8080/chats/1/messages -H 'X-User-Id: daewon' -H 'Content-Type: application/json' -d '{"content":"and the moon"}'
 ```
 
-You should see (within the 30 s the first answer takes):
+You should see (if all three go out within the 100 s the first answer takes):
 
 ```
 {"runId":...} 202
@@ -223,7 +226,8 @@ You should see (within the 30 s the first answer takes):
 docker compose exec redis redis-cli LRANGE runs:queue 0 -1
 ```
 
-4. Look at the chat: "and the moon" is not there. A refused prompt leaves no trace.
+4. Look at the chat: "and the moon" is not there. A refused prompt leaves no trace. (The two
+   answers show up only when they are done: about 100 s, then about 70 s more.)
 
 ```bash
 curl -s localhost:8080/chats/1/messages -H 'X-User-Id: daewon'
@@ -318,7 +322,7 @@ docker compose stop
 | Part B, no queue: Terminal 3 prints `GPU slots busy` | k6 sent requests to 8081 too | Use only `BASE_URL=...:8080` |
 | A run never starts; `LLEN runs:queue` stays above 0 with no app running | Leftovers from a test you stopped | Start the app with a queue: its workers take them. Or `docker compose exec redis redis-cli DEL runs:queue` |
 | `broken_answers` above 0 | Another copy of the app (another branch or terminal) shares Redis and takes runs from the queue | Stop every other copy: one app per terminal in this step |
-| Part C: all three prompts get 202 | The first answer ended before the third prompt (too slow typing) | Send them faster, or use `LAB_INFERENCE_PER_TOKEN_MS=500` |
+| Part C: all three prompts get 202 | The first answer ended before the third prompt, so the waiting run moved to the slot and freed the queue | Send them faster, or use `LAB_INFERENCE_PER_TOKEN_MS=1000` |
 | `Port 8081 was already in use` | An old second copy is still running | Ctrl+C it, or close that terminal |
 
 ## Numbers
@@ -401,7 +405,8 @@ answers; it refuses the newest prompts.
 <details><summary>Answer</summary>
 
 **C.** We need the run id before we can offer it, so the message and run are written first;
-when the Lua script says "full", `RunStore.forget` deletes both in one transaction. A and B
+when the Lua script says "full", `RunStore.forget` deletes both in one transaction (and puts
+back the chat's title, which the prompt had set). A and B
 are wrong: that would leave a prompt with no answer in the chat, and the next prompt would
 send it to the model as context. D is wrong: a refused run never enters the queue, so no
 worker would ever take it.
@@ -421,6 +426,11 @@ worker would ever take it.
 - **Shared Redis bites.** My first try had 20 broken answers: an app from another branch,
   sharing the same Redis, pulled 20 runs off the queue and sent their tokens over Pub/Sub.
   A shared queue has no idea who should take from it.
+- **"Leaves no trace" was harder than deleting two rows** (found in review). Saving the prompt
+  had also set the chat's title and moved the chat up the list; a refused first prompt kept its
+  text as the title for good. `forget` now puts both back. The review also found that the load
+  test passed an answer that ended early; it now compares with Postgres. (`load/stream.js`,
+  from step 4, still has that gap.)
 - **A worker that dies after `BLPOP` loses its run** (not handled; ADR-0007). It stays
   `queued` or `streaming` forever. A Stream consumer group (or `BLMOVE` to a "processing"
   list) would let another worker take it over.

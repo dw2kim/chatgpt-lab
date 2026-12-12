@@ -45,12 +45,23 @@ public class RunStore {
                 .param("runId", runId).query(Run.class).optional();
     }
 
-    /** Step 6: the queue refused this run. Delete it and its prompt, as if it was never sent. */
+    /**
+     * Step 6: the queue refused this run. Delete it and its prompt, as if it was never sent.
+     * Saving the prompt also set the chat's title (if it had none) and moved the chat to the top
+     * of the list, so put both back as the remaining messages say.
+     */
     @Transactional
     public void forget(long runId) {
-        long messageId = db.sql("DELETE FROM runs WHERE id = :runId RETURNING message_id")
-                .param("runId", runId).query(Long.class).single();
-        db.sql("DELETE FROM messages WHERE id = :messageId").param("messageId", messageId).update();
+        record Deleted(long chatId, long messageId) {}
+        Deleted d = db.sql("DELETE FROM runs WHERE id = :runId RETURNING chat_id, message_id")
+                .param("runId", runId).query(Deleted.class).single();
+        db.sql("DELETE FROM messages WHERE id = :messageId").param("messageId", d.messageId()).update();
+        db.sql("""
+                UPDATE chats SET
+                    title = (SELECT left(content, 40) FROM messages WHERE chat_id = :chatId ORDER BY id LIMIT 1),
+                    updated_at = coalesce((SELECT max(created_at) FROM messages WHERE chat_id = :chatId), created_at)
+                WHERE id = :chatId""")
+                .param("chatId", d.chatId()).update();
     }
 
     public void markStreaming(long runId) {

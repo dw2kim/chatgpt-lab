@@ -78,6 +78,9 @@ class BoundedQueueTest {
                     .param("id", chatId).query(Long.class).single()).isZero();
             assertThat(db.sql("SELECT count(*) FROM runs WHERE chat_id = :id")
                     .param("id", chatId).query(Long.class).single()).isZero();
+            // Not even in the chat's title, and the chat did not move up the list.
+            assertThat(db.sql("SELECT title IS NULL AND updated_at = created_at FROM chats WHERE id = :id")
+                    .param("id", chatId).query(Boolean.class).single()).isTrue();
         }
     }
 }

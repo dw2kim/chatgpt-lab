@@ -37,18 +37,23 @@ class RunWorker {
         this.maxOutputTokens = maxOutputTokens;
     }
 
+    /**
+     * Every failure after this point marks the run {@code failed}: the run id is already off the
+     * queue, so nobody else will ever take it. (If Postgres is down, even that fails; then the run
+     * stays stuck, like a worker crash. ADR-0007.)
+     */
     void run(long runId) {
-        Run run = runs.findRun(runId).orElse(null);
-        if (run == null || !run.status().equals("queued")) {
-            return; // gone, or already taken: nothing to do
-        }
-        List<Message> history = chats.allMessages(run.chatId()).stream()
-                .filter(m -> m.id() <= run.messageId()).toList();
-        String prompt = ChatService.buildPrompt(history);
-
         StringBuilder answer = new StringBuilder();
         int[] count = {0};
         try {
+            Run run = runs.findRun(runId).orElse(null);
+            if (run == null || !run.status().equals("queued")) {
+                return; // gone, or already taken: nothing to do
+            }
+            List<Message> history = chats.allMessages(run.chatId()).stream()
+                    .filter(m -> m.id() <= run.messageId()).toList();
+            String prompt = ChatService.buildPrompt(history);
+
             model.generate(prompt, maxOutputTokens, token -> {
                 if (count[0] == 0) {
                     runs.markStreaming(runId); // the first token: we got a GPU slot
@@ -62,8 +67,12 @@ class RunWorker {
             channel.end(runId, count[0], "done");
         } catch (RuntimeException e) {
             log.warn("run {} failed", runId, e);
-            runs.markFailed(runId);
-            channel.end(runId, count[0], "failed");
+            try {
+                runs.markFailed(runId);
+                channel.end(runId, count[0], "failed");
+            } catch (RuntimeException again) {
+                log.error("run {} could not be marked failed; it stays stuck", runId, again);
+            }
         }
     }
 }
