@@ -73,9 +73,13 @@ repeats 0 · matches Postgres: yes`. (Token counts vary: the fake answer length 
 
 ### Part B: drop the connection (Redis Stream)
 
-Set **Drop every** to `1 s` and send another prompt. The text pauses for about 1 s each
-time the server cuts the stream, then goes on. Expect `reconnects 2 · gaps 0 · repeats 0 ·
-matches Postgres: yes`.
+1. In the sidebar, click a chat (or **+ New chat**).
+2. At the bottom, right of **Send**, change **Drop every** from `never` to `1 s`.
+3. Type a prompt and press Enter.
+
+The text pauses for about 1 s each time the server cuts the stream, then goes on. When it
+ends, the status line is green: `reconnects 2 · gaps 0 · repeats 0 · matches Postgres: yes`.
+The reconnect count depends on the answer length (1-4 is normal); gaps and repeats must be 0.
 
 ### Part C: break it (Pub/Sub)
 
@@ -99,6 +103,7 @@ Ctrl+C in Terminal 3 and Terminal 1.
 | --- | --- | --- |
 | Red `POST /chats -> 502` in the browser console | The app on :8080 is not running | Start it in Terminal 1 |
 | `npm: command not found` | No Node | Install Node 22 LTS (https://nodejs.org) |
+| Red status line in Part B | The app runs with `LAB_CHAT_TOKEN_CHANNEL=pubsub` | Restart it with `./mvnw spring-boot:run` |
 | Empty chat list after changing the user | Chats belong to a user | Change the name back |
 
 ## Numbers
