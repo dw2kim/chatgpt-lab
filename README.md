@@ -23,6 +23,7 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 | 3 | [Break it](docs/steps/step-03-break-it.md): blank screen and overload | Run the load test, count what went wrong | Done |
 | 4 | [Stream tokens](docs/steps/step-04-streaming.md): polling vs SSE | Run each, compare TTFT | Done |
 | 5 | [Survive reconnects](docs/steps/step-05-reconnect.md): Pub/Sub vs Redis Stream | Drop the connection, count missing tokens | Ready to review |
+| 5w | [Web client](docs/steps/step-05w-web-client.md): see steps 2-5 in a browser | Stream, drop, break it with Pub/Sub | Ready to review |
 | 6 | Queue the GPUs: none / queue / bounded | Run each at 200 users on 20 slots | To do |
 | 7 | Fair sharing: flat / per-user / token budget + tiers | One heavy user vs many light ones | To do |
 | 8 | Long chats: replay / truncate / rolling summary | Compare input tokens over 50 turns | To do |
@@ -38,6 +39,7 @@ Each step: one idea, short notes in `docs/steps/`, and three "what to understand
 | Working rules for Claude and humans | [`CLAUDE.md`](CLAUDE.md) |
 | Step and decision templates | [`docs/steps/_template.md`](docs/steps/_template.md), [`docs/decisions/_template.md`](docs/decisions/_template.md) |
 | The Spring Boot app (fake model + chat API), Postgres + Redis, Flyway, Testcontainers | `src/`, `compose.yaml` |
+| Web client (Vite + React), a companion to the steps | [`web/`](web/) |
 | k6 smoke test | [`load/smoke.js`](load/smoke.js) |
 | Dockerfile, CI (tests + image + Terraform) | `Dockerfile`, `.github/workflows/ci.yml` |
 | Deploy: Render (free) and AWS (Terraform) | [`docs/deploy.md`](docs/deploy.md), [`docs/deploy-aws.md`](docs/deploy-aws.md) |
