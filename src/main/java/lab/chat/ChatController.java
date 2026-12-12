@@ -41,7 +41,8 @@ class ChatController {
 
     /**
      * Step 4: returns { runId } at once (202 Accepted: the answer is on its way). Follow it with
-     * GET /runs/{runId}/stream (SSE) or GET /runs/{runId}/tokens (polling).
+     * GET /runs/{runId}/stream (SSE).
+     * Step 6: 429 when the GPU queue is full ("bounded"); the prompt is not saved.
      */
     @PostMapping("/chats/{chatId}/messages")
     @ResponseStatus(HttpStatus.ACCEPTED)

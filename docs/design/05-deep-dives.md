@@ -92,10 +92,11 @@ worker is idle. At 20k prompts per second, often none is.
 | Queued worker pool (good) | Chat Service enqueues (prompt + run id); workers pull when they have capacity. | Absorbs bursts. But the queue is unbounded, so sustained overload means an endless wait, and one request per slot wastes GPU. |
 | Queue + continuous batching + backpressure (great) | Each worker runs many sequences in one forward pass, swapping finished ones for new ones. Bounded queue: shed or defer when too deep, and say "at capacity, try again". | More complex serving layer. Mixed prompt lengths can still idle some GPU work. Someone must choose what to reject. |
 
-**Built simpler:** a queue in Redis, workers = N slots of the fake model. Backpressure is a
-real bounded queue with 429. Continuous batching is **simulated** in the fake model (a slot
-serves several runs, and tokens per second per run drops as the batch fills). Notes explain
-why GPUs batch well (decoding is bound by moving weights, not by math).
+**Built simpler:** a queue in Redis (a list), workers = N slots of the fake model, one
+worker per slot, pulling. Backpressure is a real bounded queue with 429. Continuous batching
+is **notes only** (step 6 notes): simulating it would change the fake model's timing and
+break the comparison with steps 3-5, and one step is one idea. Notes explain why GPUs batch
+well (decoding is bound by moving weights, not by math).
 
 **Measure:** TTFT p95 and queue wait at 200 users on 20 slots: no queue, unbounded queue,
 bounded queue. Count 429s. Show that without a bound, the wait grows without limit.
@@ -105,7 +106,19 @@ bounded queue. Count 429s. Show that without a bound, the wait grows without lim
 from a median of 5.3 s to 19.0 s to 32.2 s over the minute (it never settles). Steady 3/s:
 flat, about 0.02 s.
 
-**Lab result (step 6):** filled in after the step, with the numbers.
+**Lab result (step 6):** 200 users at once, 20 slots (`docs/steps/step-06-queue.md`):
+
+| Option | Accepted / 429 | First word med / p95 |
+| --- | --- | --- |
+| No queue | 200 / 0 | 29.0 / 52.6 s |
+| Queue (unbounded) | 200 / 0 | 28.5 / 52.5 s |
+| Queue, 2 instances (all requests to one) | 200 / 0 | 13.9 / 25.7 s (no queue: 28.2 / 54.2 s, the 2nd instance idle) |
+| Bounded queue (20) | 40 / 160 | 2.9 / 9.8 s |
+
+Steady 6/s for 60 s: no queue, the median first word grew 6.3 -> 20.3 -> 33.7 s; bounded,
+flat at 3.7 -> 5.7 -> 5.7 s, with 123 of 360 prompts told 429. A queue alone does not add
+capacity; it lets any free slot pull work, and its bound turns an endless wait into a fast,
+honest "no".
 
 ---
 

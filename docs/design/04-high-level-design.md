@@ -77,5 +77,5 @@ model with a fixed number of slots. Parts not built stay as notes. See the stack
 | Inference Service | package `lab.inference` (fake model, N slots) |
 | gRPC stream worker -> Chat Service | an in-process call (same app), noted |
 | Redis Stream / Pub/Sub | real Redis (step 5) |
-| Request queue | Redis (step 6) |
+| Request queue | a Redis list; one worker per GPU slot pulls from it (step 6, ADR-0007) |
 | Rate limiter | Redis token bucket inside the Chat Service (step 7) |
