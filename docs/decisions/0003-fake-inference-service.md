@@ -38,7 +38,8 @@ A fake model, behind an interface that streams tokens:
   with no limit.**
 - All numbers are config (`lab.inference.*`).
 
-Later steps add a context window limit (8), simulated batching (6) and a cancel flag (9).
+Later steps add a context window limit (8) and a cancel flag (9). Simulated batching was
+planned for step 6 but left as notes (see `docs/steps/step-06-queue.md`).
 
 ## Consequences
 
