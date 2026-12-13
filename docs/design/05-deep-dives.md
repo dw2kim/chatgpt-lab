@@ -214,7 +214,19 @@ channel keyed by run id. The worker checks it between token batches and drops th
 
 **Built and measured:** slots freed after cancel, versus a run left to finish.
 
-**Lab result (step 9):** filled in after the step.
+**Built (step 9):** a Redis key `run:<id>:cancel`, checked by the worker every 5 tokens. A
+queued run is cancelled by the request itself. The words already made are kept as the answer
+(ADR-0010).
+
+**Lab result (step 9):** 40 users at once on 20 slots, answers of 190+ words.
+
+| Mode | GPU words | First word med / p95 | Words after stop med / max | Stop to "cancelled" med / p95 |
+| --- | --- | --- | --- | --- |
+| Read to the end | 7,843 | 6.07 / 11.58 s | - | - |
+| Stop after 40 words | 1,750 | 1.55 / 3.05 s | 3 / 4 | 210 / 267 ms |
+
+Stopping cut GPU work by 78%, and the users waiting for a slot got their first word 8 s
+sooner (p95).
 
 ---
 

@@ -35,7 +35,7 @@ unique index, so one run can never write two assistant messages.
 | `queued` | Created, waiting for a GPU slot |
 | `streaming` | A worker is generating tokens |
 | `done` | Finished. The assistant message is saved in Postgres. |
-| `cancelled` | The user pressed stop. The worker dropped it. |
+| `cancelled` | The user pressed stop. A queued run ends with no answer; a streaming one keeps the words made so far as its answer (step 9). |
 | `failed` | The worker or model failed |
 
 Postgres holds all of this and is the record. The token stream in Redis (step 5) is

@@ -32,7 +32,7 @@ The mapping from lab steps to these stages is in `docs/design/00-approach.md`.
 
 ## The invariant
 
-**A run produces exactly one assistant message, and the user sees its tokens in order, with
+**A run produces exactly one assistant message (none if cancelled before its first token), and the user sees its tokens in order, with
 no gaps and no repeats, even across reconnects and Chat Service restarts**, or demonstrably break on purpose in the "break it" step. PostgreSQL is the
 source of truth; anything in Redis is an optimization or short-lived state, never the record.
 
@@ -160,5 +160,7 @@ LAB_CHAT_LIMIT=flat ./mvnw spring-boot:run   # step 7: also none | per-user | bu
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/fair.js   # step 7: 3 heavy users vs 30 light ones, 60 s
 LAB_CHAT_CONTEXT=replay LAB_INFERENCE_CONTEXT_WINDOW=4096 LAB_CHAT_LIMIT=none LAB_INFERENCE_PER_TOKEN_MS=5 ./mvnw spring-boot:run   # step 8: also truncate | summary (default)
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/long-chat.js   # step 8: one chat, 50 turns; then read runs.input_tokens / cached_tokens
+curl -s -X POST localhost:8080/runs/1/cancel -H 'X-User-Id: daewon'   # step 9: stop run 1 -> cancelled (queued) or cancelling (streaming)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=stop grafana/k6 run -q - < load/cancel.js   # step 9: 40 users press stop after 40 words; MODE=finish to compare
 API_URL=http://localhost:8081 npm --prefix web run dev   # step 8w: web client against another instance (default :8080)
 ```

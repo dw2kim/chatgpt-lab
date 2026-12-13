@@ -27,9 +27,9 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 | 6 | [Queue the GPUs](docs/steps/step-06-queue.md): none / queue / bounded | Run each at 200 users on 20 slots | Done |
 | 7 | [Fair sharing](docs/steps/step-07-fair-sharing.md): flat / per-user / token budget | Heavy users vs many light ones | Done |
 | 7b | Tier priority: the queue takes paid before free | Free vs Pro wait when the GPUs are full | To do |
-| 8 | [Long chats](docs/steps/step-08-long-chats.md): replay / truncate / rolling summary | Compare input tokens over 50 turns | Ready to review |
-| 8w | [Long chats in the browser](docs/steps/step-08w-long-chats-web.md): Fill N turns, see 413 vs summary | Replay refused at turn 40, summary does 50 | Ready to review |
-| 9 | Cancel a run | Stop a run, see the slot freed | To do |
+| 8 | [Long chats](docs/steps/step-08-long-chats.md): replay / truncate / rolling summary | Compare input tokens over 50 turns | Done |
+| 8w | [Long chats in the browser](docs/steps/step-08w-long-chats-web.md): Fill N turns, see 413 vs summary | Replay refused at turn 40, summary does 50 | Done |
+| 9 | [Cancel a run](docs/steps/step-09-cancel.md) | Stop a run, see the slot freed | Ready to review |
 
 Each step: one idea, short notes in `docs/steps/`, and three "what to understand" bullets.
 

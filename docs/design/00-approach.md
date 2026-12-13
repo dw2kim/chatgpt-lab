@@ -28,7 +28,8 @@ Many people chat at once, GPUs are few and expensive, and an answer takes second
 get every token to the right user, in order, even when connections drop and the GPUs are
 full?
 
-**Invariant:** a run produces exactly one assistant message, and the user sees its tokens in
+**Invariant:** a run produces exactly one assistant message (none if it is cancelled before its
+first token, step 9), and the user sees its tokens in
 order, with no gaps and no repeats, even across reconnects and Chat Service restarts.
 Postgres holds the final message. Redis holds only short-lived stream state.
 

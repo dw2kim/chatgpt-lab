@@ -28,7 +28,7 @@ public interface TokenChannel {
     /** The generator: token number {@code seq} of this run. */
     void publish(long runId, int seq, String token);
 
-    /** The generator: the run ended ("done" or "failed") after {@code lastSeq} tokens. */
+    /** The generator: the run ended ("done", "failed" or, step 9, "cancelled") after {@code lastSeq} tokens. */
     void end(long runId, int lastSeq, String status);
 
     /** A reader that wants the tokens after token number {@code after}. Close it when done. */
