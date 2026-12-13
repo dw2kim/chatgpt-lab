@@ -74,6 +74,11 @@ class RateLimiter {
         this.maxOutputTokens = maxOutputTokens;
     }
 
+    /** Budget only: could this prompt pass with a full bucket? If not, no wait will ever help. */
+    boolean couldEverAdmit(String userId, int inputTokens) {
+        return !mode.equals("budget") || inputTokens + maxOutputTokens <= budgetOf(userId).capacity();
+    }
+
     /** Before the prompt is saved: may this user send one with this many input tokens? */
     boolean admit(String userId, int inputTokens) {
         return switch (mode) {
@@ -85,7 +90,7 @@ class RateLimiter {
         };
     }
 
-    /** The GPU queue was full after all: give back everything {@link #admit} took. */
+    /** The prompt will not run after all (queue full, or an error): give back what {@link #admit} took. */
     void refuse(String userId, int inputTokens) {
         switch (mode) {
             case "flat" -> take("limit:flat", sizes.flat(), -1);

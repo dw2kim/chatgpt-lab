@@ -43,9 +43,9 @@ class BudgetLimitTest {
         String user = newUser();
         long chat = api.createChat(user);
 
-        // 900 words + "user:" = 901 input tokens, + 200 reserved = 1,101 > 1,000: refused,
-        // and nothing was saved.
-        assertThat(send(mvc, user, chat, words(900))).isEqualTo(429);
+        // 900 words + "user:" = 901 input tokens, + 200 reserved = 1,101 > 1,000, the whole
+        // bucket: no wait would help, so 413, and nothing was saved.
+        assertThat(send(mvc, user, chat, words(900))).isEqualTo(413);
         assertThat(db.sql("SELECT count(*) FROM messages WHERE chat_id = :id")
                 .param("id", chat).query(Long.class).single()).isZero();
 
@@ -53,6 +53,15 @@ class BudgetLimitTest {
         for (int i = 0; i < 4; i++) {
             assertThat(send(mvc, user, api.createChat(user), "hi")).isEqualTo(202);
         }
+    }
+
+    @Test
+    void aSecondBigPromptWaitsForTheRefill() throws Exception {
+        ApiClient api = new ApiClient(mvc);
+        String user = newUser();
+        // 501 + 200 = 701 each. The first fits; after it at most 299 + 200 (refund) are left.
+        assertThat(send(mvc, user, api.createChat(user), words(500))).isEqualTo(202);
+        assertThat(send(mvc, user, api.createChat(user), words(500))).isEqualTo(429);
     }
 
     @Test

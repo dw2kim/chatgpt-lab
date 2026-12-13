@@ -28,7 +28,7 @@ then take); they differ in the key and in what one prompt costs.
 Token budget (`lab.chat.limit=budget`). Free: 20,000 tokens, refilling 200 per second;
 plus x2.5; pro x5. Before anything is saved, the prompt is charged its input tokens plus 200;
 when the run ends (done or failed), the unused output is given back. If the GPU queue then
-refuses the prompt, the whole charge is given back.
+refuses the prompt, or anything after the charge fails, the whole charge is given back.
 
 Measured in step 7 (`docs/steps/step-07-fair-sharing.md`): 3 heavy users (10,000-word
 prompts, ~200-token answers) and 30 light users (short prompts, ~20-token answers), 60 s,
@@ -45,8 +45,9 @@ prompts, ~200-token answers) and 30 light users (short prompts, ~20-token answer
 
 - Light users are not touched by heavy ones. The heavy users get 9 prompts a minute: their
   budget, not everyone's.
-- A prompt bigger than the whole bucket (input + 200 > capacity) can never pass. A context
-  limit (step 8) should refuse it with a clearer message.
+- A prompt bigger than the whole bucket (input + 200 > capacity) can never pass, so it gets
+  413 "too long for your budget", not a 429 that says to wait. Making long chats cheaper is
+  step 8.
 - The refund runs after the answer is saved. If Redis fails then, the user loses the unused
   part of that one reservation (logged); the run itself is not affected.
 - Tiers only change bucket sizes here. "Paid goes first when the GPUs are full" is a

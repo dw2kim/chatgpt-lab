@@ -31,7 +31,7 @@ client must send mid-stream (like stop) goes in a separate request, because SSE 
 | --- | --- |
 | 4 | `POST .../messages` stops waiting and returns `{ runId }` at once (202). `GET /runs/{runId}/stream` appears, plus the polling endpoint to compare against. |
 | 5 | The stream accepts `Last-Event-ID` so a reconnect resumes where it stopped, on any instance. The polling endpoint is removed (ADR-0004 picked SSE). `dropAfterMs` (lab only) ends a response early, as if the connection dropped. |
-| 6, 7 | `POST .../messages` can answer 429: "at capacity" (the GPU queue is full, step 6) or "over your limit" (the user's rate limit or token budget, step 7). Nothing is saved for a refused prompt. |
+| 6, 7 | `POST .../messages` can answer 429: "at capacity" (the GPU queue is full, step 6) or "over your limit" (the user's rate limit or token budget, step 7). Step 7 also adds 413 "too long for your budget": the chat plus the prompt cost more than the whole bucket, so waiting would not help. Nothing is saved for a refused prompt. |
 | 9 | `POST /runs/{runId}/cancel` appears. |
 
 ## Errors
@@ -40,4 +40,5 @@ client must send mid-stream (like stop) goes in a separate request, because SSE 
 | --- | --- |
 | 404 | chat or run not found, or not owned by this user |
 | 409 | conflict with the invariant (e.g. cancel a run that is already `done`) |
+| 413 | the chat plus the prompt cost more than the user's whole token budget (step 7); waiting will not help |
 | 429 | over capacity or over the user's budget; says honestly we are busy |

@@ -17,7 +17,8 @@ import lab.inference.InferenceService;
  * when a slot is free. If the queue is full, the user gets 429 at once instead of a long wait.
  *
  * <p>Step 7: before anything is saved, the {@link RateLimiter} checks this user's limit. Over it:
- * 429 "over your limit", and nothing is written.
+ * 429 "over your limit", and nothing is written. Bigger than the whole bucket: 413, since waiting
+ * would never help.
  */
 @Service
 public class RunService {
@@ -41,21 +42,34 @@ public class RunService {
         // The model will read the whole chat plus this prompt. Count it before saving anything.
         int inputTokens = InferenceService.countTokens(ChatService.buildPrompt(chats.allMessages(chatId)))
                 + InferenceService.countTokens("user: " + content);
+        if (!limiter.couldEverAdmit(userId, inputTokens)) {
+            // Waiting would not help: this costs more than the whole bucket (step 8: long chats).
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                    "too long for your budget: start a new chat or shorten the prompt");
+        }
         if (!limiter.admit(userId, inputTokens)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "over your limit, try again later");
         }
 
-        Message prompt = chats.addMessage(chatId, "user", content);
-        long runId = runs.createRun(chatId, prompt.id(), inputTokens);
-
-        if (!queue.offer(runId)) {
-            // Full: undo the prompt and the run, so a refused prompt leaves no trace in the chat,
-            // and give back what the limiter took: the user did not get to use it.
-            runs.forget(runId);
-            limiter.refuse(userId, inputTokens);
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "at capacity, try again in a few seconds");
+        try {
+            Message prompt = chats.addMessage(chatId, "user", content);
+            long runId = runs.createRun(chatId, prompt.id(), inputTokens);
+            if (!queue.offer(runId)) {
+                // Full: undo the prompt and the run, so a refused prompt leaves no trace in the chat.
+                runs.forget(runId);
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "at capacity, try again in a few seconds");
+            }
+            return runId;
+        } catch (RuntimeException e) {
+            // Queue full, or Postgres/Redis failed: nothing will run, so give back what the
+            // limiter took. The user did not get to use it.
+            try {
+                limiter.refuse(userId, inputTokens);
+            } catch (RuntimeException refundFailed) {
+                e.addSuppressed(refundFailed);
+            }
+            throw e;
         }
-        return runId;
     }
 
     public Run requireRun(long runId, String userId) {

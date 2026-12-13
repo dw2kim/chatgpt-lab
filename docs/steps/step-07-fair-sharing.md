@@ -8,6 +8,7 @@ really costs the GPU), so a few heavy users cannot crowd out everyone else.
 
 - **`RateLimiter`**: checks, before anything is saved, whether this user may send a prompt
   now. Over the limit: **429 "over your limit, try again later"**, and nothing is written.
+  Bigger than the whole bucket: **413 "too long for your budget"**, since no wait would help.
   Pick one with `lab.chat.limit`:
   - `none`: no limit; only the GPU queue says no (step 6).
   - `flat`: one bucket for everyone, 1 per request (10 at most, refills 4 per second).
@@ -19,11 +20,13 @@ really costs the GPU), so a few heavy users cannot crowd out everyone else.
 - **A token bucket** is one Lua script in Redis: add what has dripped in since the last call
   (capped at the bucket's size), then take the cost if it is there. Redis runs it as one step,
   so two instances, or two requests, never take the same tokens.
-- If the GPU queue is full after the limiter said yes, the charge is given back (the user got
-  nothing for it).
-- `FlatLimitTest`, `PerUserLimitTest`, `BudgetLimitTest`: the light user refused for the heavy
-  one's traffic (flat); a 5,000-word prompt costs one request (per-user); a 900-word prompt
-  too big for a free budget but fine for pro, and the unused output given back (budget).
+- If the GPU queue is full after the limiter said yes, or saving the prompt fails, the charge
+  is given back (the user got nothing for it).
+- `FlatLimitTest`, `PerUserLimitTest`, `BudgetLimitTest`, `RefundOnErrorTest`: the light user
+  refused for the heavy one's traffic (flat); a 5,000-word prompt costs one request
+  (per-user); a 900-word prompt too big for a free budget (413) but fine for pro, a second big
+  prompt told to wait (429), and the unused output given back (budget); a send that fails
+  costs nothing.
 - `load/fair.js` (k6): 3 heavy users and 30 light users for 60 s. Counts each group's 429s,
   apart: "over your limit" (step 7) and "at capacity" (the queue, step 6).
 
@@ -83,7 +86,8 @@ curl -s -X POST localhost:8080/chats -H 'X-User-Id: daewon'
 You should see `{"chatId":1}`.
 
 2. Send a 900-word prompt (`printf` writes "word" 900 times). It would cost 901 input tokens
-   ("user:" counts too) + 200 = 1,101: more than the whole budget.
+   ("user:" counts too) + 200 = 1,101: more than the whole budget. Waiting would never help,
+   so the answer is 413, not 429, and nothing is taken from your bucket.
 
 ```bash
 curl -s -w ' %{http_code}\n' -X POST localhost:8080/chats/1/messages -H 'X-User-Id: daewon' -H 'Content-Type: application/json' -d "{\"content\":\"$(printf 'word %.0s' {1..900})\"}"
@@ -92,7 +96,7 @@ curl -s -w ' %{http_code}\n' -X POST localhost:8080/chats/1/messages -H 'X-User-
 You should see:
 
 ```
-{"timestamp":"...","status":429,"error":"Too Many Requests","message":"over your limit, try again later","path":"/chats/1/messages"} 429
+{"timestamp":"...","status":413,"error":"Content Too Large","message":"too long for your budget: start a new chat or shorten the prompt","path":"/chats/1/messages"} 413
 ```
 
 3. A short prompt fits.
@@ -255,7 +259,7 @@ docker compose stop
 | `connection refused`, `http_req_failed ... rate=100.00%` | k6 cannot reach the app | `curl -s localhost:8080/actuator/health` must say `UP`; on a Mac use `host.docker.internal` |
 | Part A step 2 gives 202 | The app was not started with the small budget | Ctrl+C, start it with the two `LAB_CHAT_LIMITS_...` variables |
 | Part A step 4 shows `(nil)` | The bucket expired (it is deleted once it would be full again) or the user id differs | Send the short prompt again and look at once |
-| Part A step 7 still gives 429 | The tier change did not happen | Check `UPDATE 1`; the user id is `daewon` |
+| Part A step 7 still gives 413 | The tier change did not happen | Check `UPDATE 1`; the user id is `daewon` |
 | Part B: numbers far from these | Leftovers in Redis from an earlier run, or another copy of the app | Stop other copies; `docker compose exec redis redis-cli FLUSHALL` between runs |
 
 ## Numbers
@@ -337,7 +341,13 @@ model takes GPU slot time just like a real one, and that is what the budget pays
   the answer will be 20. With a small bucket that limits how many prompts can be in flight at
   once; the refund only comes when each run ends.
 - **A prompt bigger than the bucket never passes**, however long you wait (Part A step 2).
-  That is a context-size problem, not a fairness one: step 8.
+  At first it got 429 "try again later", which was a lie, so now it gets 413. That is a
+  context-size problem, not a fairness one: step 8.
+- **Counts are estimates in two corners** (found in review, left as they are): two prompts
+  sent to the same chat at the same moment each count the history without the other, so a
+  run can be charged a little less than it reads. And a run the worker skips (not `queued`
+  any more) never gets its 200 reserved tokens back; nothing skips a run yet, but cancel
+  (step 9) will.
 
 ## What to understand
 

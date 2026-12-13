@@ -5,7 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Step 7: send a prompt and return only the HTTP status (202 taken, 429 refused). */
+/** Step 7: send a prompt and return only the HTTP status (202 taken, 429 or 413 refused). */
 final class LimitTestSupport {
 
     private LimitTestSupport() {
