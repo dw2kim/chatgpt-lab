@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, Message, listMessages, sendMessage } from '../api'
-import { StreamStats, followRun } from '../sse'
+import { ApiError, Message, cancelRun, listMessages, sendMessage } from '../api'
+import { followRun } from '../sse'
 import RunStatus, { RunView } from './RunStatus'
 
 type Props = { userId: string; chatId: number; onSent: () => void }
@@ -13,11 +13,17 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [filling, setFilling] = useState<string | null>(null) // "turn 7 of 25"
   const abort = useRef<AbortController | null>(null)
-  const busy = run?.status === 'streaming' || filling !== null
+  // The run being shown. Both the token loop and the Stop button change it, so it lives in a
+  // ref (always the latest) and is copied to state to draw it.
+  const view = useRef<RunView | null>(null)
+  const show = (change: Partial<RunView>) => setRun((view.current = { ...view.current!, ...change }))
+  const live = run?.status === 'streaming' || run?.status === 'cancelling'
+  const busy = live || filling !== null
 
   useEffect(() => {
     listMessages(userId, chatId).then(setMessages)
-    return () => abort.current?.abort() // leaving the chat: stop reading the stream
+    // Leaving the chat: stop reading the stream. This is NOT a stop: the run goes on (step 9).
+    return () => abort.current?.abort()
   }, [userId, chatId])
 
   function sendDraft() {
@@ -28,7 +34,7 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
   }
 
   // Step 8: make a long chat without typing 50 prompts. Each turn waits for the answer, as a
-  // person would. Stops at the first refusal (413 "chat too long", 429) or failed run.
+  // person would. Stops at the first refusal (413 "chat too long", 429), failed or stopped run.
   async function fill(turns: number) {
     for (let i = 1; i <= turns; i++) {
       setFilling(`turn ${i} of ${turns}`)
@@ -54,10 +60,11 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
     onSent()
     setMessages((m) => [...m, local('user', content)])
 
-    const empty: StreamStats = { tokens: 0, reconnects: 0, gaps: 0, repeats: 0 }
-    let view: RunView = { runId, status: 'streaming', text: [], stats: empty, ttftMs: null, matches: null }
-    const show = (v: RunView) => setRun((view = v))
-    show(view)
+    view.current = {
+      runId, status: 'streaming', text: [], stats: { tokens: 0, reconnects: 0, gaps: 0, repeats: 0 },
+      ttftMs: null, matches: null, wordsAtStop: null, stoppedAt: null, stopToEndMs: null,
+    }
+    show({})
 
     abort.current = new AbortController()
     const status = await followRun({
@@ -67,24 +74,39 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
       signal: abort.current.signal,
       onToken: (token, stats) =>
         show({
-          ...view,
-          text: [...view.text, token],
+          text: [...view.current!.text, token],
           stats,
-          ttftMs: view.ttftMs ?? Math.round(performance.now() - started),
+          ttftMs: view.current!.ttftMs ?? Math.round(performance.now() - started),
         }),
-      onStats: (stats) => show({ ...view, stats }),
+      onStats: (stats) => show({ stats }),
     })
+    const { stoppedAt } = view.current!
+    const stopToEndMs = stoppedAt === null ? null : Math.round(performance.now() - stoppedAt)
 
     // The run ended. Postgres is the record: does what we showed match what was saved?
+    // Step 9: a stopped run keeps the words made so far; stopped while waiting, it has none ('').
     const saved = await listMessages(userId, chatId)
     const answer = saved.filter((m) => m.runId === runId).at(-1)?.content ?? ''
-    show({ ...view, status, matches: answer === view.text.join(' ') })
+    show({ status, stopToEndMs, matches: answer === view.current!.text.join(' ') })
     setMessages(saved)
     return status
   }
 
+  // Step 9: ask the server to stop. The stream goes on until the worker sees the stop (up to
+  // 4 more words), then ends with "event: cancelled".
+  async function stop() {
+    if (view.current?.status !== 'streaming') return
+    show({ status: 'cancelling', wordsAtStop: view.current.stats.tokens, stoppedAt: performance.now() })
+    try {
+      await cancelRun(userId, view.current.runId)
+    } catch (e) {
+      // 409: it ended just before the stop arrived. The stream says how it ended.
+      setError(e instanceof ApiError ? `${e.status}: ${e.message}` : String(e))
+    }
+  }
+
   // While streaming, the saved assistant message is still empty: show the live text instead.
-  const shown = messages.filter((m) => !(run?.status === 'streaming' && m.runId === run.runId))
+  const shown = messages.filter((m) => !(live && m.runId === run.runId))
   // Step 8: how big is this chat? "replay" sends all of it every turn.
   const chatTokens = messages.reduce((sum, m) => sum + m.tokenCount, 0)
 
@@ -94,7 +116,7 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
         {shown.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>{m.content}</div>
         ))}
-        {run?.status === 'streaming' && <div className="msg assistant">{run.text.join(' ')}▍</div>}
+        {live && <div className="msg assistant">{run.text.join(' ')}▍</div>}
       </div>
       {run && <RunStatus run={run} />}
       {error && <div className="status bad">refused, {error}</div>}
@@ -114,7 +136,13 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
             }
           }}
         />
-        <button onClick={sendDraft} disabled={busy}>Send</button>
+        {live ? (
+          <button onClick={stop} disabled={run.status === 'cancelling'} title="Step 9: POST /runs/{id}/cancel">
+            Stop
+          </button>
+        ) : (
+          <button onClick={sendDraft} disabled={busy}>Send</button>
+        )}
         <label title="Lab only: the server cuts each stream after this many ms, the client reconnects">
           Drop every{' '}
           <select value={dropMs} onChange={(e) => setDropMs(Number(e.target.value))}>
