@@ -22,8 +22,22 @@ async function call<T>(userId: string, method: string, path: string, body?: unkn
     },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}`)
+  if (!res.ok) throw new ApiError(res.status, await reason(res))
   return res.json()
+}
+
+// A refused call: 429 (queue full, over your limit), 413 (too long), 404, ...
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+// Spring's error body: { status, error, message, ... }. The message says why (the app sets
+// spring.web.error.include-message=always).
+async function reason(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null)
+  return body?.message || body?.error || res.statusText
 }
 
 export const createChat = (userId: string) =>
@@ -32,8 +46,18 @@ export const createChat = (userId: string) =>
 export const listChats = (userId: string, cursor?: string) =>
   call<Page<Chat>>(userId, 'GET', '/chats' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''))
 
-export const listMessages = (userId: string, chatId: number) =>
-  call<Page<Message>>(userId, 'GET', `/chats/${chatId}/messages?limit=100`)
+// Step 8: a long chat has more than one page (100 is the most per page): follow the cursor.
+export async function listMessages(userId: string, chatId: number): Promise<Message[]> {
+  const all: Message[] = []
+  let cursor: string | null = null
+  do {
+    const path = `/chats/${chatId}/messages?limit=100` + (cursor ? `&cursor=${cursor}` : '')
+    const page: Page<Message> = await call<Page<Message>>(userId, 'GET', path)
+    all.push(...page.items)
+    cursor = page.nextCursor
+  } while (cursor)
+  return all
+}
 
 export const sendMessage = (userId: string, chatId: number, content: string) =>
   call<{ runId: number }>(userId, 'POST', `/chats/${chatId}/messages`, { content })
