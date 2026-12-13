@@ -100,6 +100,7 @@ state; do commit `.terraform.lock.hcl`. Never run load tests against the cloud.
 | Token stream (step 5) | Redis Stream (and Pub/Sub, to break it on purpose) |
 | Request queue (step 6) | Redis |
 | Rate limiter (step 7) | Redis token bucket inside the Chat Service |
+| Long-chat context (step 8) | `ContextBuilder` in the Chat Service; summaries in Postgres, a fake summarizer in `lab.inference` |
 | API gateway / load balancer / CDN | Out of scope; mentioned in notes only |
 | Web client | `web/`: Vite + React + TypeScript, dev server proxies to :8080 (ADR-0006) |
 
@@ -157,4 +158,6 @@ LAB_CHAT_QUEUE=none ./mvnw spring-boot:run   # step 6: no queue (as in steps 2-5
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/queue.js   # step 6: first word and 429s; MODE=steady RATE=6 too
 LAB_CHAT_LIMIT=flat ./mvnw spring-boot:run   # step 7: also none | per-user | budget (default)
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/fair.js   # step 7: 3 heavy users vs 30 light ones, 60 s
+LAB_CHAT_CONTEXT=replay LAB_INFERENCE_CONTEXT_WINDOW=4096 LAB_CHAT_LIMIT=none LAB_INFERENCE_PER_TOKEN_MS=5 ./mvnw spring-boot:run   # step 8: also truncate | summary (default)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/long-chat.js   # step 8: one chat, 50 turns; then read runs.input_tokens / cached_tokens
 ```

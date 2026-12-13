@@ -1,7 +1,5 @@
 package lab.chat;
 
-import java.util.List;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,15 +25,18 @@ class RunWorker {
     private final TokenChannel channel;
     private final InferenceService model;
     private final RateLimiter limiter;
+    private final ContextBuilder context;
     private final int maxOutputTokens;
 
     RunWorker(ChatStore chats, RunStore runs, TokenChannel channel, InferenceService model,
-              RateLimiter limiter, @Value("${lab.chat.max-output-tokens}") int maxOutputTokens) {
+              RateLimiter limiter, ContextBuilder context,
+              @Value("${lab.chat.max-output-tokens}") int maxOutputTokens) {
         this.chats = chats;
         this.runs = runs;
         this.channel = channel;
         this.model = model;
         this.limiter = limiter;
+        this.context = context;
         this.maxOutputTokens = maxOutputTokens;
     }
 
@@ -54,9 +55,11 @@ class RunWorker {
                 return; // gone, or already taken: nothing to do
             }
             userId = chats.ownerOf(run.chatId());
-            List<Message> history = chats.allMessages(run.chatId()).stream()
-                    .filter(m -> m.id() <= run.messageId()).toList();
-            String prompt = ChatService.buildPrompt(history);
+            // Step 8: the chat up to this run's prompt, as lab.chat.context says (replay,
+            // truncate or summary). Record what the model really reads, and how much of it
+            // it read last turn too (a prefix cache could skip that part).
+            String prompt = context.promptFor(run.chatId(), run.messageId());
+            runs.setInput(runId, InferenceService.countTokens(prompt), context.cachedTokens(run.chatId(), prompt));
 
             model.generate(prompt, maxOutputTokens, token -> {
                 if (count[0] == 0) {
@@ -68,6 +71,7 @@ class RunWorker {
             });
             // Save first, then tell readers: when they see "done", the answer is in Postgres.
             runs.finish(runId, run.chatId(), answer.toString(), count[0]);
+            foldIfLong(runId, run.chatId());
             channel.end(runId, count[0], "done");
         } catch (RuntimeException e) {
             log.warn("run {} failed", runId, e);
@@ -85,6 +89,18 @@ class RunWorker {
             } catch (RuntimeException e) {
                 log.warn("run {}: could not give back unused tokens", runId, e);
             }
+        }
+    }
+
+    /**
+     * Step 8: fold old messages into the summary now, before "done", so the next turn sees it.
+     * The answer is already saved: if this fails, the run is still done; we try again next turn.
+     */
+    private void foldIfLong(long runId, long chatId) {
+        try {
+            context.foldIfLong(chatId);
+        } catch (RuntimeException e) {
+            log.warn("run {}: could not update the chat summary", runId, e);
         }
     }
 }

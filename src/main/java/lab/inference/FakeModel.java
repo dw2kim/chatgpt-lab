@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
  *       tokens (a longer prompt takes longer to read), then one token every {@code perTokenMs}.</li>
  *   <li>Answer length is 20 to 200 tokens, picked from the prompt, so a run repeats exactly.</li>
  *   <li>Tokens are numbered words: w001 w002 w003 ... A gap or a repeat is easy to spot.</li>
+ *   <li>Step 8: a prompt longer than {@code contextWindow} tokens fails, as with a real model.</li>
  * </ul>
  */
 @Service
@@ -26,24 +27,32 @@ public class FakeModel implements InferenceService {
     private final long firstTokenMs;
     private final long perTokenMs;
     private final int inputTokensPerMs;
+    private final int contextWindow;
 
     public FakeModel(@Value("${lab.inference.slots}") int slots,
                      @Value("${lab.inference.first-token-ms}") long firstTokenMs,
                      @Value("${lab.inference.per-token-ms}") long perTokenMs,
-                     @Value("${lab.inference.input-tokens-per-ms}") int inputTokensPerMs) {
+                     @Value("${lab.inference.input-tokens-per-ms}") int inputTokensPerMs,
+                     @Value("${lab.inference.context-window}") int contextWindow) {
         this.slots = new Semaphore(slots, true); // fair: callers get a slot in arrival order
         this.totalSlots = slots;
         this.firstTokenMs = firstTokenMs;
         this.perTokenMs = perTokenMs;
         this.inputTokensPerMs = inputTokensPerMs;
+        this.contextWindow = contextWindow;
     }
 
     @Override
     public void generate(String prompt, int maxTokens, TokenSink sink) {
+        int input = InferenceService.countTokens(prompt);
+        if (input > contextWindow) {
+            throw new IllegalArgumentException(
+                    "prompt has %d tokens, the context window is %d".formatted(input, contextWindow));
+        }
         int length = Math.min(answerLength(prompt), maxTokens);
         slots.acquireUninterruptibly(); // option B: wait as long as it takes
         try {
-            sleep(firstTokenMs + InferenceService.countTokens(prompt) / inputTokensPerMs);
+            sleep(firstTokenMs + input / inputTokensPerMs);
             for (int i = 1; i <= length; i++) {
                 if (i > 1) {
                     sleep(perTokenMs);
@@ -63,6 +72,11 @@ public class FakeModel implements InferenceService {
     /** Callers waiting for a free slot (an estimate, good enough to watch). */
     public int waiting() {
         return slots.getQueueLength();
+    }
+
+    @Override
+    public int contextWindow() {
+        return contextWindow;
     }
 
     public int totalSlots() {

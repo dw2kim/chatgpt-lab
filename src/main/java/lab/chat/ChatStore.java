@@ -72,12 +72,46 @@ public class ChatStore {
                 .query(Message.class).single();
     }
 
-    /** The whole chat, oldest first: the context for the next prompt (no limit yet). */
-    public List<Message> allMessages(long chatId) {
+    /** Step 8: the chat's messages after {@code afterId} up to {@code uptoId}, oldest first. */
+    public List<Message> messagesBetween(long chatId, long afterId, long uptoId) {
         return db.sql("""
                 SELECT id, chat_id, role, content, token_count, run_id, created_at FROM messages
-                WHERE chat_id = :chatId ORDER BY id""")
-                .param("chatId", chatId).query(Message.class).list();
+                WHERE chat_id = :chatId AND id > :afterId AND id <= :uptoId ORDER BY id""")
+                .param("chatId", chatId).param("afterId", afterId).param("uptoId", uptoId)
+                .query(Message.class).list();
+    }
+
+    /**
+     * Step 8: the newest {@code n} messages up to {@code uptoId}, oldest first. Bounded: newest
+     * first with a LIMIT (the index reads only n rows), then put back in order.
+     */
+    public List<Message> lastMessages(long chatId, long uptoId, int n) {
+        return db.sql("""
+                SELECT * FROM (
+                    SELECT id, chat_id, role, content, token_count, run_id, created_at FROM messages
+                    WHERE chat_id = :chatId AND id <= :uptoId ORDER BY id DESC LIMIT :n
+                ) newest ORDER BY id""")
+                .param("chatId", chatId).param("uptoId", uptoId).param("n", n)
+                .query(Message.class).list();
+    }
+
+    /** Step 8: the chat's newest summary: older messages, folded. */
+    record Summary(long throughMessageId, String content) {
+    }
+
+    public Optional<Summary> latestSummary(long chatId) {
+        return db.sql("""
+                SELECT through_message_id, content FROM summaries
+                WHERE chat_id = :chatId ORDER BY id DESC LIMIT 1""")
+                .param("chatId", chatId).query(Summary.class).optional();
+    }
+
+    public void addSummary(long chatId, long throughMessageId, String content, int inputTokens) {
+        db.sql("""
+                INSERT INTO summaries (chat_id, through_message_id, content, input_tokens)
+                VALUES (:chatId, :through, :content, :input)""")
+                .param("chatId", chatId).param("through", throughMessageId)
+                .param("content", content).param("input", inputTokens).update();
     }
 
     /**
