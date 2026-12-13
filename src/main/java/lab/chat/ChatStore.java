@@ -99,11 +99,13 @@ public class ChatStore {
     record Summary(long throughMessageId, String content) {
     }
 
-    public Optional<Summary> latestSummary(long chatId) {
+    /** The newest summary that ends before message {@code beforeId}. */
+    public Optional<Summary> latestSummary(long chatId, long beforeId) {
         return db.sql("""
                 SELECT through_message_id, content FROM summaries
-                WHERE chat_id = :chatId ORDER BY id DESC LIMIT 1""")
-                .param("chatId", chatId).query(Summary.class).optional();
+                WHERE chat_id = :chatId AND through_message_id < :beforeId
+                ORDER BY id DESC LIMIT 1""")
+                .param("chatId", chatId).param("beforeId", beforeId).query(Summary.class).optional();
     }
 
     public void addSummary(long chatId, long throughMessageId, String content, int inputTokens) {

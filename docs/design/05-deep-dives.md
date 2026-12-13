@@ -195,7 +195,7 @@ start matched the previous prompt.
 | --- | --- | --- | --- | --- | --- | --- |
 | Replay | 32 (then 413) | 61,946 | 93% | 4,043 | 0 | Both facts |
 | Truncate (newest 12) | 50 | 34,258 | 3% | 33,366 | 0 | Neither |
-| Summary | 50 | 36,633 | 75% | 8,990 | 7,427 | The name, not the number |
+| Summary | 50 | 36,633 | 75% | 8,990 | 7,523 | The name, not the number |
 
 Replay is cheap only while it fits and the cache is warm; it hit the window at turn 33.
 Truncation's sliding start defeats the cache. Folding the summary in batches keeps the start

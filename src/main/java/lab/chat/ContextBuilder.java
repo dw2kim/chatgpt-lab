@@ -69,7 +69,10 @@ class ContextBuilder {
         List<Message> messages = switch (mode) {
             case "truncate" -> chats.lastMessages(chatId, uptoId, truncateKeep - (extra == null ? 0 : 1));
             case "summary" -> {
-                Summary s = chats.latestSummary(chatId).orElse(null);
+                // The newest summary that ends before this run's prompt. A later fold (another
+                // run of this chat ended first) may already hold this prompt: then that summary
+                // is not for us, or our own question would be cut to 6 words.
+                Summary s = chats.latestSummary(chatId, uptoId).orElse(null);
                 if (s != null) {
                     lines.add("summary: " + s.content());
                 }
@@ -93,17 +96,18 @@ class ContextBuilder {
         if (!mode.equals("summary")) {
             return;
         }
-        Summary s = chats.latestSummary(chatId).orElse(null);
+        Summary s = chats.latestSummary(chatId, Long.MAX_VALUE).orElse(null);
         List<Message> open = chats.messagesBetween(chatId, s == null ? 0 : s.throughMessageId(), Long.MAX_VALUE);
         if (open.size() < foldAt) {
             return;
         }
         List<Message> fold = open.subList(0, open.size() - summaryKeep);
         String previous = s == null ? null : s.content();
-        String summary = summarizer.summarize(previous,
-                fold.stream().map(m -> m.role() + ": " + m.content()).toList());
+        List<String> lines = fold.stream().map(m -> m.role() + ": " + m.content()).toList();
+        String summary = summarizer.summarize(previous, lines);
+        // Its cost: everything it read, the "user:" / "assistant:" labels included.
         int read = (previous == null ? 0 : InferenceService.countTokens(previous))
-                + fold.stream().mapToInt(Message::tokenCount).sum();
+                + lines.stream().mapToInt(InferenceService::countTokens).sum();
         chats.addSummary(chatId, fold.getLast().id(), summary, read);
     }
 

@@ -34,7 +34,7 @@ window:
 | --- | --- | --- | --- | --- | --- | --- |
 | Replay | 32 (then 413) | 61,946 | 93% | 4,043 | 0 | Both facts |
 | Truncate | 50 | 34,258 | 3% | 33,366 | 0 | Neither |
-| Summary | 50 | 36,633 | 75% | 8,990 | 7,427 | The name, not the number |
+| Summary | 50 | 36,633 | 75% | 8,990 | 7,523 | The name, not the number |
 
 Replay is cheapest only while the chat fits and the cache is warm. Truncate is cheap per turn
 but reads almost everything cold and forgets. The summary is the only one that both finished

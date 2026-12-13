@@ -132,11 +132,11 @@ You should see:
 ```
  through_message_id |           content            | input_tokens
 --------------------+------------------------------+--------------
-                  2 | my name is Daewon and my ... |           40
+                  2 | my name is Daewon and my ... |           42
 ```
 
 The name survived. "favorite number is 42" did not: the summarizer keeps 6 words. It read
-40 tokens (turn 1's prompt and answer) to write it, once.
+42 tokens (turn 1's prompt and answer, with their `user:` and `assistant:` labels) to write it, once.
 
 7. Ask a third question.
 
@@ -294,7 +294,7 @@ folds.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Replay | 32 (turn 33: 413, 4,140 tokens) | 1,045 / 2,482 / 3,673 / 4,043 | 61,946 | 57,903 (93%) | 4,043 | 0 | Both facts |
 | Truncate (newest 12) | 50 | 918 / 662 / 855 / 499 | 34,258 | 892 (3%) | 33,366 | 0 | Neither |
-| Summary (fold at 16, keep 4) | 50 | 368 / 1,026 / 1,040 / 1,538 | 36,633 | 27,643 (75%) | 8,990 | 7,427 | The name, not the number |
+| Summary (fold at 16, keep 4) | 50 | 368 / 1,026 / 1,040 / 1,538 | 36,633 | 27,643 (75%) | 8,990 | 7,523 | The name, not the number |
 
 Replay's total covers only 32 turns: it could not go on. Truncate and summary move up and down
 with the answer lengths in their window; replay only goes up.
@@ -363,8 +363,13 @@ and the number of summarizer calls.
 - **Our summary still grows**, about 8 tokens a turn (6 words of each prompt, plus `/`): 1,538
   tokens at turn 50, more than truncate's 499. A real summarizer would rewrite it shorter
   now and then. That is a rewrite of the start, so it should be rare too.
-- **The summarizer is not free**: 7,427 tokens read over the chat, about a fifth of what the
+- **The summarizer is not free**: 7,523 tokens read over the chat, about a fifth of what the
   main model read. It is a cheaper model, but it has to run.
+- **Review found a fold that could eat a waiting prompt.** With two prompts in one chat at
+  once, the first run's fold could take in the second prompt before its run started; that run
+  would then see its own question only as 6 words of summary. A run now uses only a summary
+  that ends before its own prompt. Codex also caught that the summarizer's cost left out the
+  `user:` / `assistant:` labels (one token per message); the numbers above include them.
 - **The budget (step 7) charges an estimate.** It counts the prompt before it is saved; the
   worker records what the model really read. And cached tokens cost the same in our budget;
   real providers charge them much less.
@@ -387,5 +392,5 @@ comes back later is cold. That needs real GPUs. We only count what could be reus
    summary between folds) could reuse 75-93% of what they read; a sliding window reused 3%.
    So change the start rarely: fold in batches.
 3. **Count every token, including the helpers.** The summary is cheaper per turn only once you
-   also count what the summarizer read (7,427). Tokens per turn, cached tokens and summarizer
+   also count what the summarizer read (7,523). Tokens per turn, cached tokens and summarizer
    tokens, in Postgres, turn "summaries are cheaper" into numbers you can check.
