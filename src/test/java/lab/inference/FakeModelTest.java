@@ -1,6 +1,7 @@
 package lab.inference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,7 +15,7 @@ class FakeModelTest {
 
     @Test
     void samePromptGivesSameNumberedAnswer() {
-        FakeModel model = new FakeModel(1, 0, 0, 10);
+        FakeModel model = new FakeModel(1, 0, 0, 10, 4096);
         List<String> first = new ArrayList<>();
         List<String> second = new ArrayList<>();
 
@@ -30,13 +31,13 @@ class FakeModelTest {
     @Test
     void maxTokensCutsTheAnswer() {
         List<String> tokens = new ArrayList<>();
-        new FakeModel(1, 0, 0, 10).generate("hello there", 5, tokens::add);
+        new FakeModel(1, 0, 0, 10, 4096).generate("hello there", 5, tokens::add);
         assertThat(tokens).containsExactly("w001", "w002", "w003", "w004", "w005");
     }
 
     @Test
     void withOneSlotTheSecondCallerWaitsForTheFirst() throws Exception {
-        FakeModel model = new FakeModel(1, 0, 1, 10); // 1 slot, 1 ms per token
+        FakeModel model = new FakeModel(1, 0, 1, 10, 4096); // 1 slot, 1 ms per token
         List<String> events = Collections.synchronizedList(new ArrayList<>());
 
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -58,7 +59,7 @@ class FakeModelTest {
 
     @Test
     void countsBusySlotsAndWaitingCallers() throws Exception {
-        FakeModel model = new FakeModel(2, 0, 20, 10); // 2 slots, 20 ms per token
+        FakeModel model = new FakeModel(2, 0, 20, 10, 4096); // 2 slots, 20 ms per token
         assertThat(model.busy()).isZero();
 
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -72,5 +73,12 @@ class FakeModelTest {
         }
         assertThat(model.busy()).isZero();
         assertThat(model.waiting()).isZero();
+    }
+
+    @Test
+    void refusesAPromptLongerThanItsContextWindow() {
+        FakeModel model = new FakeModel(1, 0, 0, 10, 3);
+        assertThatThrownBy(() -> model.generate("one two three four", 5, t -> { }))
+                .hasMessage("prompt has 4 tokens, the context window is 3");
     }
 }

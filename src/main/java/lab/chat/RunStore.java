@@ -64,6 +64,12 @@ public class RunStore {
                 .param("chatId", d.chatId()).update();
     }
 
+    /** Step 8: what the model really reads for this run, counted when the worker builds it. */
+    public void setInput(long runId, int inputTokens, int cachedTokens) {
+        db.sql("UPDATE runs SET input_tokens = :input, cached_tokens = :cached WHERE id = :runId")
+                .param("runId", runId).param("input", inputTokens).param("cached", cachedTokens).update();
+    }
+
     public void markStreaming(long runId) {
         setStatus(runId, "streaming");
     }

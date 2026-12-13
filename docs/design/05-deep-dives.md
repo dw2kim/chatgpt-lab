@@ -184,7 +184,22 @@ server). We can still show the principle by counting input tokens per turn.
 **Measure:** input tokens per turn over a 50-turn chat; where each option stops fitting a
 fixed context window we set in the fake model.
 
-**Lab result (step 8):** filled in after the step, with the numbers.
+**Built (step 8):** `lab.chat.context = replay | truncate | summary` (default summary: fold
+when 16 messages are open, keep the newest 4). A fake 4,096-token window for the test, a fake
+summarizer (first 6 words of each prompt), and `runs.cached_tokens`: how much of each prompt's
+start matched the previous prompt.
+
+**Lab result (step 8):** one chat, 50 turns, ADR-0009.
+
+| Option | Turns answered | Input, total | Cached | Not cached | Summarizer read | Turn 1 on the last turn |
+| --- | --- | --- | --- | --- | --- | --- |
+| Replay | 32 (then 413) | 61,946 | 93% | 4,043 | 0 | Both facts |
+| Truncate (newest 12) | 50 | 34,258 | 3% | 33,366 | 0 | Neither |
+| Summary | 50 | 36,633 | 75% | 8,990 | 7,523 | The name, not the number |
+
+Replay is cheap only while it fits and the cache is warm; it hit the window at turn 33.
+Truncation's sliding start defeats the cache. Folding the summary in batches keeps the start
+stable between folds.
 
 ---
 

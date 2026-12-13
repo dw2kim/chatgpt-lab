@@ -25,9 +25,9 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 | 5 | [Survive reconnects](docs/steps/step-05-reconnect.md): Pub/Sub vs Redis Stream | Drop the connection, count missing tokens | Done |
 | 5w | [Web client](docs/steps/step-05w-web-client.md): see steps 2-5 in a browser | Stream, drop, break it with Pub/Sub | Done |
 | 6 | [Queue the GPUs](docs/steps/step-06-queue.md): none / queue / bounded | Run each at 200 users on 20 slots | Done |
-| 7 | [Fair sharing](docs/steps/step-07-fair-sharing.md): flat / per-user / token budget | Heavy users vs many light ones | Ready to review |
+| 7 | [Fair sharing](docs/steps/step-07-fair-sharing.md): flat / per-user / token budget | Heavy users vs many light ones | Done |
 | 7b | Tier priority: the queue takes paid before free | Free vs Pro wait when the GPUs are full | To do |
-| 8 | Long chats: replay / truncate / rolling summary | Compare input tokens over 50 turns | To do |
+| 8 | [Long chats](docs/steps/step-08-long-chats.md): replay / truncate / rolling summary | Compare input tokens over 50 turns | Ready to review |
 | 9 | Cancel a run | Stop a run, see the slot freed | To do |
 
 Each step: one idea, short notes in `docs/steps/`, and three "what to understand" bullets.

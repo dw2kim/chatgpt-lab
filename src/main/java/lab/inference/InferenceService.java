@@ -9,6 +9,9 @@ public interface InferenceService {
     /** Blocks until the answer is complete. Calls {@code sink.onToken} once per token, in order. */
     void generate(String prompt, int maxTokens, TokenSink sink);
 
+    /** Step 8: the most input tokens the model can read at once. A longer prompt fails. */
+    int contextWindow();
+
     @FunctionalInterface
     interface TokenSink {
         void onToken(String token);

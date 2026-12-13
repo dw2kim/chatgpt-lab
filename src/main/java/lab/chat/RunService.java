@@ -19,6 +19,9 @@ import lab.inference.InferenceService;
  * <p>Step 7: before anything is saved, the {@link RateLimiter} checks this user's limit. Over it:
  * 429 "over your limit", and nothing is written. Bigger than the whole bucket: 413, since waiting
  * would never help.
+ *
+ * <p>Step 8: what the model reads depends on {@link ContextBuilder}. Longer than the model's
+ * context window: 413.
  */
 @Service
 public class RunService {
@@ -27,21 +30,30 @@ public class RunService {
     private final RunStore runs;
     private final RunQueue queue;
     private final RateLimiter limiter;
+    private final ContextBuilder context;
+    private final InferenceService model;
 
-    RunService(ChatStore chats, RunStore runs, RunQueue queue, RateLimiter limiter) {
+    RunService(ChatStore chats, RunStore runs, RunQueue queue, RateLimiter limiter,
+               ContextBuilder context, InferenceService model) {
         this.chats = chats;
         this.runs = runs;
         this.queue = queue;
         this.limiter = limiter;
+        this.context = context;
+        this.model = model;
     }
 
     /** Returns at once with the new run's id. Short transactions only, as in step 2. */
     public long start(String userId, long chatId, String content) {
         chats.findChat(chatId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "chat not found"));
-        // The model will read the whole chat plus this prompt. Count it before saving anything.
-        int inputTokens = InferenceService.countTokens(ChatService.buildPrompt(chats.allMessages(chatId)))
-                + InferenceService.countTokens("user: " + content);
+        // Count what the model will read (step 8: lab.chat.context), before saving anything.
+        int inputTokens = InferenceService.countTokens(context.promptWith(chatId, content));
+        if (inputTokens > model.contextWindow()) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                    "chat too long for the model (%d tokens, the limit is %d): start a new chat"
+                            .formatted(inputTokens, model.contextWindow()));
+        }
         if (!limiter.couldEverAdmit(userId, inputTokens)) {
             // Waiting would not help: this costs more than the whole bucket (step 8: long chats).
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,

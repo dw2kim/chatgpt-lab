@@ -15,14 +15,15 @@ stream, the queue, the workers and the cancel button all point at.
 
 ## Data model (first version)
 
-Step 2 creates `V1__chat.sql`. Step 4 adds `V2__runs.sql`.
+Step 2 creates `V1__chat.sql`. Step 4 adds `V2__runs.sql`. Step 8 adds `V3__context.sql`.
 
 | Table | Columns the design depends on |
 | --- | --- |
 | `users` | `id`, `tier` |
 | `chats` | `id`, `user_id`, `title`, `created_at`, `updated_at` (sidebar sorts by this) |
 | `messages` | `id`, `chat_id`, `role`, `content`, `token_count`, `created_at`; index on (`chat_id`, `id`). Within one chat, id order is write order, so we sort by id. |
-| `runs` (step 4) | `id`, `chat_id`, `message_id` (the user message), `status`, `model`, `input_tokens`, `output_tokens` |
+| `runs` (step 4) | `id`, `chat_id`, `message_id` (the user message), `status`, `model`, `input_tokens`, `output_tokens`; step 8 adds `cached_tokens` |
+| `summaries` (step 8) | `chat_id`, `through_message_id`, `content`, `input_tokens` (what the summarizer read). Derived from messages: a short version of the older ones, one row per fold. |
 
 Our addition for the invariant: `messages.run_id` (set only on assistant messages) with a
 unique index, so one run can never write two assistant messages.
