@@ -12,16 +12,19 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
   const [run, setRun] = useState<RunView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [filling, setFilling] = useState<string | null>(null) // "turn 7 of 25"
+  // Between pressing Send and getting a runId back. Without it, Enter twice on a slow network
+  // starts two runs.
+  const [sending, setSending] = useState(false)
   const abort = useRef<AbortController | null>(null)
   // The run being shown. Both the token loop and the Stop button change it, so it lives in a
   // ref (always the latest) and is copied to state to draw it.
   const view = useRef<RunView | null>(null)
   const show = (change: Partial<RunView>) => setRun((view.current = { ...view.current!, ...change }))
   const live = run?.status === 'streaming' || run?.status === 'cancelling'
-  const busy = live || filling !== null
+  const busy = live || sending || filling !== null
 
   useEffect(() => {
-    listMessages(userId, chatId).then(setMessages)
+    listMessages(userId, chatId).then(setMessages, (e) => setError(String(e)))
     // Leaving the chat: stop reading the stream. This is NOT a stop: the run goes on (step 9).
     return () => abort.current?.abort()
   }, [userId, chatId])
@@ -49,13 +52,16 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
     setError(null)
     const started = performance.now()
     let runId: number
+    setSending(true)
     try {
       runId = (await sendMessage(userId, chatId, content)).runId
     } catch (e) {
       // Nothing was saved (steps 6-8): show why, and put the prompt back to try again.
-      setError(e instanceof ApiError ? `${e.status}: ${e.message}` : String(e))
+      setError(refusal(e))
       if (typed) setDraft(content)
       return 'refused'
+    } finally {
+      setSending(false)
     }
     onSent()
     setMessages((m) => [...m, local('user', content)])
@@ -66,20 +72,29 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
     }
     show({})
 
-    abort.current = new AbortController()
-    const status = await followRun({
-      userId,
-      runId,
-      dropAfterMs: dropMs || undefined,
-      signal: abort.current.signal,
-      onToken: (token, stats) =>
-        show({
-          text: [...view.current!.text, token],
-          stats,
-          ttftMs: view.current!.ttftMs ?? Math.round(performance.now() - started),
-        }),
-      onStats: (stats) => show({ stats }),
-    })
+    const reading = (abort.current = new AbortController())
+    let status: string
+    try {
+      status = await followRun({
+        userId,
+        runId,
+        dropAfterMs: dropMs || undefined,
+        signal: reading.signal,
+        onToken: (token, stats) =>
+          show({
+            text: [...view.current!.text, token],
+            stats,
+            ttftMs: view.current!.ttftMs ?? Math.round(performance.now() - started),
+          }),
+        onStats: (stats) => show({ stats }),
+      })
+    } catch (e) {
+      // We left the chat: nothing to show. The run goes on without us (step 9).
+      if (reading.signal.aborted) return 'left'
+      setError(String(e)) // e.g. 404: not your run
+      show({ status: 'lost' })
+      return 'lost'
+    }
     const { stoppedAt } = view.current!
     const stopToEndMs = stoppedAt === null ? null : Math.round(performance.now() - stoppedAt)
 
@@ -101,7 +116,7 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
       await cancelRun(userId, view.current.runId)
     } catch (e) {
       // 409: it ended just before the stop arrived. The stream says how it ended.
-      setError(e instanceof ApiError ? `${e.status}: ${e.message}` : String(e))
+      setError(refusal(e))
     }
   }
 
@@ -119,7 +134,7 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
         {live && <div className="msg assistant">{run.text.join(' ')}▍</div>}
       </div>
       {run && <RunStatus run={run} />}
-      {error && <div className="status bad">refused, {error}</div>}
+      {error && <div className="status bad">{error}</div>}
       <div className="status">
         chat: {messages.length} messages · {chatTokens.toLocaleString()} tokens (replay sends all of
         them every turn){filling && <> · filling: {filling}</>}
@@ -165,6 +180,9 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
     </div>
   )
 }
+
+// "refused, 413: chat too long ..." (Spring's message says why).
+const refusal = (e: unknown) => (e instanceof ApiError ? `refused, ${e.status}: ${e.message}` : String(e))
 
 function local(role: 'user' | 'assistant', content: string): Message {
   return { id: -Date.now(), chatId: 0, role, content, tokenCount: 0, runId: null, createdAt: '' }
