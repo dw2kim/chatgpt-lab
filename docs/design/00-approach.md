@@ -44,7 +44,8 @@ We keep it true in every step, and we break it on purpose in step 5 (Pub/Sub dro
 | 4. Stream tokens: polling vs SSE | Deep dive 1 | 05 s1 | measured (WebSocket: notes) |
 | 5. Survive reconnects: Pub/Sub vs Stream | Deep dive 2 (the invariant) | 05 s2 | measured |
 | 6. Queue the GPUs: none / queue / bounded | Deep dive 3 | 05 s3 | measured (batching: notes) |
-| 7. Fair sharing: flat / per-user / token budget + tiers | Deep dive 4 | 05 s4 | measured |
+| 7. Fair sharing: flat / per-user / token budget | Deep dive 4 (limits) | 05 s4 | measured |
+| 7b. Tier priority: paid before free in the queue | Deep dive 4 (priority) | 05 s4 | measured |
 | 8. Long chats: replay / truncate / rolling summary | Deep dive 5 | 05 s5 | measured with a fake summarizer (prefix cache: notes) |
 | 9. Cancel a run | Deep dive 6 | 05 s6 | measured |
 

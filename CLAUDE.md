@@ -155,4 +155,6 @@ npm --prefix web install   # step 5w: once, the web client's packages
 npm --prefix web run dev   # step 5w: web client on :5173 (Terminal 3), needs the app on :8080
 LAB_CHAT_QUEUE=none ./mvnw spring-boot:run   # step 6: no queue (as in steps 2-5); also queue | bounded (default)
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=burst -e USERS=200 grafana/k6 run -q - < load/queue.js   # step 6: first word and 429s; MODE=steady RATE=6 too
+LAB_CHAT_LIMIT=flat ./mvnw spring-boot:run   # step 7: also none | per-user | budget (default)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -q - < load/fair.js   # step 7: 3 heavy users vs 30 light ones, 60 s
 ```

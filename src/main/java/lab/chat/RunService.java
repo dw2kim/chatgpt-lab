@@ -15,6 +15,10 @@ import lab.inference.InferenceService;
  *
  * <p>Step 6: the run goes to a queue ({@link RunQueue}); a GPU worker ({@link RunWorker}) takes it
  * when a slot is free. If the queue is full, the user gets 429 at once instead of a long wait.
+ *
+ * <p>Step 7: before anything is saved, the {@link RateLimiter} checks this user's limit. Over it:
+ * 429 "over your limit", and nothing is written. Bigger than the whole bucket: 413, since waiting
+ * would never help.
  */
 @Service
 public class RunService {
@@ -22,27 +26,50 @@ public class RunService {
     private final ChatStore chats;
     private final RunStore runs;
     private final RunQueue queue;
+    private final RateLimiter limiter;
 
-    RunService(ChatStore chats, RunStore runs, RunQueue queue) {
+    RunService(ChatStore chats, RunStore runs, RunQueue queue, RateLimiter limiter) {
         this.chats = chats;
         this.runs = runs;
         this.queue = queue;
+        this.limiter = limiter;
     }
 
     /** Returns at once with the new run's id. Short transactions only, as in step 2. */
     public long start(String userId, long chatId, String content) {
         chats.findChat(chatId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "chat not found"));
-        Message prompt = chats.addMessage(chatId, "user", content);
-        String fullPrompt = ChatService.buildPrompt(chats.allMessages(chatId));
-        long runId = runs.createRun(chatId, prompt.id(), InferenceService.countTokens(fullPrompt));
-
-        if (!queue.offer(runId)) {
-            // Full: undo the prompt and the run, so a refused prompt leaves no trace in the chat.
-            runs.forget(runId);
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "at capacity, try again in a few seconds");
+        // The model will read the whole chat plus this prompt. Count it before saving anything.
+        int inputTokens = InferenceService.countTokens(ChatService.buildPrompt(chats.allMessages(chatId)))
+                + InferenceService.countTokens("user: " + content);
+        if (!limiter.couldEverAdmit(userId, inputTokens)) {
+            // Waiting would not help: this costs more than the whole bucket (step 8: long chats).
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                    "too long for your budget: start a new chat or shorten the prompt");
         }
-        return runId;
+        if (!limiter.admit(userId, inputTokens)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "over your limit, try again later");
+        }
+
+        try {
+            Message prompt = chats.addMessage(chatId, "user", content);
+            long runId = runs.createRun(chatId, prompt.id(), inputTokens);
+            if (!queue.offer(runId)) {
+                // Full: undo the prompt and the run, so a refused prompt leaves no trace in the chat.
+                runs.forget(runId);
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "at capacity, try again in a few seconds");
+            }
+            return runId;
+        } catch (RuntimeException e) {
+            // Queue full, or Postgres/Redis failed: nothing will run, so give back what the
+            // limiter took. The user did not get to use it.
+            try {
+                limiter.refuse(userId, inputTokens);
+            } catch (RuntimeException refundFailed) {
+                e.addSuppressed(refundFailed);
+            }
+            throw e;
+        }
     }
 
     public Run requireRun(long runId, String userId) {
