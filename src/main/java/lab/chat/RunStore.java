@@ -70,22 +70,40 @@ public class RunStore {
                 .param("runId", runId).param("input", inputTokens).param("cached", cachedTokens).update();
     }
 
-    public void markStreaming(long runId) {
-        setStatus(runId, "streaming");
+    /**
+     * The first token: we got a GPU slot. Only from {@code queued}: false means the run was
+     * cancelled while it waited (step 9), and the worker must stop.
+     */
+    public boolean markStreaming(long runId) {
+        return db.sql("""
+                UPDATE runs SET status = 'streaming', updated_at = now()
+                WHERE id = :runId AND status = 'queued'""")
+                .param("runId", runId).update() == 1;
+    }
+
+    /** Step 9: cancel a run that has not started yet. False if it already has (or has ended). */
+    public boolean cancelQueued(long runId) {
+        return db.sql("""
+                UPDATE runs SET status = 'cancelled', output_tokens = 0, updated_at = now()
+                WHERE id = :runId AND status = 'queued'""")
+                .param("runId", runId).update() == 1;
     }
 
     public void markFailed(long runId) {
         setStatus(runId, "failed");
     }
 
-    /** The answer and the run's end in one transaction: both happen, or neither. */
+    /**
+     * The answer and the run's end in one transaction: both happen, or neither. Status "done",
+     * or "cancelled" (step 9) with the part of the answer that was made before the stop.
+     */
     @Transactional
-    public Message finish(long runId, long chatId, String answer, int outputTokens) {
+    public Message finish(long runId, long chatId, String answer, int outputTokens, String status) {
         Message message = chats.addMessage(chatId, "assistant", answer, runId);
         db.sql("""
-                UPDATE runs SET status = 'done', output_tokens = :output, updated_at = now()
+                UPDATE runs SET status = :status, output_tokens = :output, updated_at = now()
                 WHERE id = :runId""")
-                .param("runId", runId).param("output", outputTokens).update();
+                .param("runId", runId).param("status", status).param("output", outputTokens).update();
         return message;
     }
 

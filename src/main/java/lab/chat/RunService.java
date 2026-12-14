@@ -32,15 +32,19 @@ public class RunService {
     private final RateLimiter limiter;
     private final ContextBuilder context;
     private final InferenceService model;
+    private final CancelSignal cancels;
+    private final TokenChannel channel;
 
     RunService(ChatStore chats, RunStore runs, RunQueue queue, RateLimiter limiter,
-               ContextBuilder context, InferenceService model) {
+               ContextBuilder context, InferenceService model, CancelSignal cancels, TokenChannel channel) {
         this.chats = chats;
         this.runs = runs;
         this.queue = queue;
         this.limiter = limiter;
         this.context = context;
         this.model = model;
+        this.cancels = cancels;
+        this.channel = channel;
     }
 
     /** Returns at once with the new run's id. Short transactions only, as in step 2. */
@@ -82,6 +86,29 @@ public class RunService {
             }
             throw e;
         }
+    }
+
+    /**
+     * Step 9: the user pressed stop. Closing the tab is not a cancel (a dropped stream can come
+     * back, step 5); this request is. Returns "cancelled" (it had not started: ended here) or
+     * "cancelling" (a GPU worker has it: it stops within a few tokens and ends the stream).
+     */
+    public String cancel(String userId, long runId) {
+        Run run = requireRun(runId, userId);
+        if (runs.cancelQueued(runId)) {
+            // Never reached a GPU: take it out of the line (so it frees its place for the next
+            // prompt), end it for anyone streaming it, and give back the whole charge.
+            queue.remove(runId);
+            channel.end(runId, 0, "cancelled");
+            limiter.refuse(userId, run.inputTokens());
+            return "cancelled";
+        }
+        String status = requireRun(runId, userId).status();
+        if (status.equals("streaming")) {
+            cancels.request(runId);
+            return "cancelling";
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "run already " + status);
     }
 
     public Run requireRun(long runId, String userId) {

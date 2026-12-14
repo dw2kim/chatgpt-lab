@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,6 +18,7 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * Step 4: follow a run's tokens with Server-Sent Events (ADR-0004).
  * Step 5: resume after a dropped connection, on any instance, with {@code Last-Event-ID}.
+ * Step 9: stop a run.
  */
 @RestController
 class RunController {
@@ -85,18 +89,32 @@ class RunController {
         }
     }
 
+    /** Step 9: stop the run. 202: asked; the stream ends with "event: cancelled". 409: it already ended. */
+    @PostMapping("/runs/{runId}/cancel")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Cancelled cancel(@RequestHeader("X-User-Id") String userId, @PathVariable long runId) {
+        return new Cancelled(runId, runs.cancel(userId, runId));
+    }
+
+    /** {"runId":1,"status":"cancelling"}: a record keeps the fields in this order. */
+    record Cancelled(long runId, String status) {
+    }
+
     private static boolean ended(String status) {
         return status.equals("done") || status.equals("failed") || status.equals("cancelled");
     }
 
-    /** The saved answer, from token {@code after + 1} on (Postgres is the record). */
+    /**
+     * The saved answer, from token {@code after + 1} on (Postgres is the record). Step 9: a
+     * cancelled run may have a short answer too (what was made before the stop), or none.
+     */
     private void fromPostgres(PrintWriter out, Run run, int after) {
-        if (run.status().equals("done")) {
-            String[] words = store.answerOf(run.id()).orElseThrow().content().split(" ");
+        store.answerOf(run.id()).ifPresent(answer -> {
+            String[] words = answer.content().split(" ");
             for (int i = after; i < words.length; i++) {
                 out.write("id: " + (i + 1) + "\ndata: " + words[i] + "\n\n");
             }
-        }
+        });
         out.write("event: " + run.status() + "\ndata: \n\n");
         out.flush();
     }
