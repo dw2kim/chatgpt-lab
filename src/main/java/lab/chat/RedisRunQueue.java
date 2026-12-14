@@ -69,6 +69,11 @@ class RedisRunQueue implements RunQueue {
         return ok != null && ok == 1;
     }
 
+    @Override
+    public void remove(long runId) {
+        redis.opsForList().remove(KEY, 1, String.valueOf(runId)); // LREM
+    }
+
     /** One worker per GPU slot, so a worker that took a run always finds a free slot. */
     @PostConstruct
     void startWorkers() {

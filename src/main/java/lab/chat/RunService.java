@@ -96,7 +96,9 @@ public class RunService {
     public String cancel(String userId, long runId) {
         Run run = requireRun(runId, userId);
         if (runs.cancelQueued(runId)) {
-            // Never reached a GPU: end it for anyone streaming it, and give back the whole charge.
+            // Never reached a GPU: take it out of the line (so it frees its place for the next
+            // prompt), end it for anyone streaming it, and give back the whole charge.
+            queue.remove(runId);
             channel.end(runId, 0, "cancelled");
             limiter.refuse(userId, run.inputTokens());
             return "cancelled";

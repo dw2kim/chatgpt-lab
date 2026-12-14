@@ -315,6 +315,11 @@ counts; a second one gets 409.
 - **Cancel and the worker can race for a queued run.** The worker may take the run just as the
   user cancels it. Both now update the row only `WHERE status = 'queued'`, so exactly one wins,
   and the loser backs off (the worker stops before its first word).
+- **Two things a review found (Codex on PR #12).** A cancelled queued run stayed in the Redis
+  list and still counted toward `queue-max` until a worker skipped it, so a full queue kept
+  refusing prompts; the cancel now also removes it (`LREM`). And a stopped answer did not
+  fold the chat into its summary (only "done" did), so a chat stopped again and again grew
+  until 413; the cancelled path now folds too.
 - **The reply's field order changed between runs.** `Map.of` has no fixed order; a record
   keeps `runId` before `status`, so the expected output above stays true.
 - **50 ms a word was too fast to type along.** A 194-word answer took 10 s, so by step 8 it

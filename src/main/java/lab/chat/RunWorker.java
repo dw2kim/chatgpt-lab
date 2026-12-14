@@ -87,7 +87,9 @@ class RunWorker {
             // Keep what the user already saw: it becomes the (short) answer, like a stopped
             // answer in ChatGPT. Same order as "done": save first, then tell the readers.
             try {
-                runs.finish(runId, findChatId(runId), answer.toString(), count[0], "cancelled");
+                long chatId = findChatId(runId);
+                runs.finish(runId, chatId, answer.toString(), count[0], "cancelled");
+                foldIfLong(runId, chatId); // a stopped answer is a message too: keep the chat short
                 channel.end(runId, count[0], "cancelled");
             } catch (RuntimeException e) {
                 log.error("run {} could not be marked cancelled; it stays stuck", runId, e);
@@ -112,7 +114,7 @@ class RunWorker {
     }
 
     /**
-     * Step 8: fold old messages into the summary now, before "done", so the next turn sees it.
+     * Step 8: fold old messages into the summary now, before "done" (or "cancelled"), so the next turn sees it.
      * The answer is already saved: if this fails, the run is still done; we try again next turn.
      */
     private void foldIfLong(long runId, long chatId) {

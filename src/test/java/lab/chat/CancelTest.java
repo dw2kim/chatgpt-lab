@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -23,7 +24,8 @@ import lab.TestcontainersConfig;
  * tokens, 3+ s), so there is time to press stop.
  */
 @SpringBootTest(properties = {"lab.inference.slots=1", "lab.inference.first-token-ms=0",
-        "lab.inference.per-token-ms=20", "lab.chat.limit=none"})
+        "lab.inference.per-token-ms=20", "lab.chat.limit=none",
+        "lab.chat.summary-fold-at=2", "lab.chat.summary-keep=1"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 class CancelTest {
@@ -33,6 +35,9 @@ class CancelTest {
 
     @Autowired
     JdbcClient db;
+
+    @Autowired
+    StringRedisTemplate redis;
 
     @Test
     void aStreamingRunStopsAndKeepsWhatWasShown() throws Exception {
@@ -72,6 +77,9 @@ class CancelTest {
         assertThat(api.stream(user, b)).isEqualTo("event: cancelled\ndata: \n\n");
         assertThat(db.sql("SELECT count(*) FROM messages WHERE run_id = :id").param("id", b)
                 .query(Long.class).single()).isZero();
+        // ...and it left the queue, so it no longer takes a place a new prompt could use.
+        assertThat(redis.opsForList().range(RedisRunQueue.KEY, 0, -1))
+                .doesNotContain(String.valueOf(b)).contains(String.valueOf(c));
 
         // Stopping a frees the slot; c runs next and finishes.
         cancel(user, a);
@@ -79,6 +87,23 @@ class CancelTest {
         assertThat(status(a)).isEqualTo("cancelled");
         assertThat(status(b)).isEqualTo("cancelled");
         assertThat(status(c)).isEqualTo("done");
+    }
+
+    @Test
+    void aStoppedAnswerStillFoldsTheChat() throws Exception {
+        ApiClient api = new ApiClient(mvc);
+        String user = newUser();
+        long chat = api.createChat(user);
+        long run = api.send(user, chat, longPrompt(0));
+        waitFor(run, "streaming");
+        Thread.sleep(200);
+
+        // Fold at 2 open messages: the prompt plus the stopped answer must start a summary,
+        // or a chat where the user keeps pressing stop grows until it hits 413.
+        cancel(user, run);
+        assertThat(api.stream(user, run)).endsWith("event: cancelled\ndata: \n\n");
+        assertThat(db.sql("SELECT count(*) FROM summaries WHERE chat_id = :id").param("id", chat)
+                .query(Long.class).single()).isEqualTo(1);
     }
 
     private MvcResult cancel(String user, long run) throws Exception {

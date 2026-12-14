@@ -18,4 +18,8 @@ public interface RunQueue {
 
     /** Hand a run to the GPU workers. False: the queue is full, so the caller answers 429. */
     boolean offer(long runId);
+
+    /** Step 9: a cancelled run leaves the line at once, so it stops taking a place in it. */
+    default void remove(long runId) {
+    }
 }
