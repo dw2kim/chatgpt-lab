@@ -37,15 +37,15 @@ With the reconnect fix: one forced network error, `Drop every 1 s`, 154-word ans
 ## How to run it
 
 Terminal 1 = the app. Terminal 2 = everything else. **Terminal 3** = the web client.
-All in the `chatgpt-lab-09w` folder (a worktree), on branch `step-09w-cancel-web`. It is
-built on `step-09-cancel`, so the step 9 backend is already here.
+All in the `chatgpt-lab` folder, on branch `step-09w-cancel-web`. It is built on `main`,
+so the step 9 backend is already here.
 
 ### 0. Once, before you start
 
 **Terminal 2.**
 
 ```bash
-cd ~/Repository/chatgpt-lab-09w
+cd ~/Repository/chatgpt-lab
 ```
 
 ```bash
@@ -62,13 +62,10 @@ docker compose down -v
 docker compose up -d
 ```
 
-If you get `port is already allocated`, run `docker compose down` in the `chatgpt-lab`
-folder first, then `docker compose up -d` here.
-
 **Terminal 3**, once:
 
 ```bash
-cd ~/Repository/chatgpt-lab-09w
+cd ~/Repository/chatgpt-lab
 ```
 
 ```bash
@@ -189,7 +186,6 @@ docker compose stop
 | Part B gets words at once | The app has 20 slots | Start it with `LAB_INFERENCE_SLOTS=1` |
 | `refused, 409: run already done` | The answer ended just before your click | Nothing to stop; send again |
 | `refused, 502` or nothing loads | The app on :8080 is not running | Start it in Terminal 1 |
-| `port is already allocated` | Containers from the `chatgpt-lab` folder are running | `docker compose down` there |
 
 ## Numbers
 
