@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/chats", "destination": "https://lab-app-1v6y.onrender.com/chats" },
+    { "source": "/chats/:path+", "destination": "https://lab-app-1v6y.onrender.com/chats/:path+" },
+    { "source": "/runs/:path+", "destination": "https://lab-app-1v6y.onrender.com/runs/:path+" }
+  ]
+}
