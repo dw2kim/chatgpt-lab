@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Chat, createChat, listChats } from './api'
 import ChatList from './components/ChatList'
 import ChatPane from './components/ChatPane'
@@ -11,14 +11,21 @@ export default function App() {
   const [chats, setChats] = useState<Chat[]>([])
   const [chatId, setChatId] = useState<number | null>(null)
   const [loadingChats, setLoadingChats] = useState(true)
+  // The user the sidebar is for now. A list that comes back for an earlier user is dropped,
+  // so a slow answer for "a" never shows up (or ends the loading hint) after switching to "b".
+  const currentUser = useRef(userId)
 
-  const refresh = () =>
-    listChats(userId)
-      .then((p) => setChats(p.items))
-      .catch(() => setChats([]))
-      .finally(() => setLoadingChats(false))
+  const refresh = () => {
+    const forUser = userId
+    const isCurrent = () => currentUser.current === forUser
+    return listChats(forUser)
+      .then((p) => isCurrent() && setChats(p.items))
+      .catch(() => isCurrent() && setChats([]))
+      .finally(() => isCurrent() && setLoadingChats(false))
+  }
 
   useEffect(() => {
+    currentUser.current = userId
     localStorage.setItem('userId', userId)
     setChatId(null)
     setLoadingChats(true)
