@@ -29,7 +29,13 @@ export default function App() {
     <div className="app">
       <aside>
         <label>
-          User <input value={userId} onChange={(e) => setUserId(e.target.value.trim() || 'daewon')} />
+          {/* Switch user on Enter or when leaving the box, not on every key (each switch reloads). */}
+          User{' '}
+          <input
+            defaultValue={userId}
+            onBlur={(e) => setUserId(e.target.value.trim() || 'daewon')}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
         </label>
         <button onClick={newChat}>+ New chat</button>
         <ChatList chats={chats} selected={chatId} onSelect={setChatId} />

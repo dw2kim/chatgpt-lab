@@ -31,19 +31,21 @@ export async function followRun(o: Options): Promise<string> {
   const stats: StreamStats = { tokens: 0, reconnects: 0, gaps: 0, repeats: 0 }
   let lastId = 0
 
-  for (;;) {
+  /** One connection. Resolves with the end status, or null if the connection ended first. */
+  async function connect(): Promise<string | null> {
     const url = `/runs/${o.runId}/stream` + (o.dropAfterMs ? `?dropAfterMs=${o.dropAfterMs}` : '')
     const res = await fetch(url, {
       headers: { 'X-User-Id': o.userId, 'Last-Event-ID': String(lastId) },
       signal: o.signal,
     })
-    if (!res.ok || !res.body) throw new Error(`stream -> ${res.status}`)
+    if (res.status >= 400 && res.status < 500) throw new StreamRefused(res.status)
+    if (!res.ok || !res.body) return null // 5xx: an instance is restarting, try again
 
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
     let buffer = ''
     for (;;) {
       const { value, done } = await reader.read()
-      if (done) break // the connection ended before the run did: reconnect below
+      if (done) return null // the connection ended before the run did
       buffer += value
       // One SSE event ends with a blank line. Keep any half event for the next chunk.
       const events = buffer.split('\n\n')
@@ -62,6 +64,17 @@ export async function followRun(o: Options): Promise<string> {
         o.onToken(ev.data, { ...stats })
       }
     }
+  }
+
+  for (;;) {
+    try {
+      const end = await connect()
+      if (end) return end
+    } catch (e) {
+      // We left (abort) or the server said no (404: not your run): stop here. Anything else
+      // ("Failed to fetch", a reset mid-read) is a dropped connection like any other.
+      if (o.signal?.aborted || e instanceof StreamRefused) throw e
+    }
     stats.reconnects++
     o.onStats({ ...stats })
     // Wait before reconnecting, as real clients do (EventSource waits about 3 s by default).
@@ -78,4 +91,10 @@ function parseEvent(raw: string): { id?: number; event?: string; data: string } 
     else if (line.startsWith('data: ')) out.data = line.slice(6)
   }
   return out
+}
+
+export class StreamRefused extends Error {
+  constructor(readonly status: number) {
+    super(`stream -> ${status}`)
+  }
 }

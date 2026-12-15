@@ -327,9 +327,9 @@ counts; a second one gets 409.
 - **The invariant is "at most one answer" now.** A run stopped before its first word has none.
   What the user saw and what Postgres holds still match, word for word (0 broken in both runs).
 
-## Not built: a Stop button in the web client
+## Not built here: a Stop button in the web client
 
-That is a web step (it would call the same endpoint). On a real GPU server with continuous
+That is step 9w (`docs/steps/step-09w-cancel-web.md`), using the same endpoint. On a real GPU server with continuous
 batching, stopping a sequence also frees its KV-cache memory, so a new sequence can join the
 batch; our fake model only has a slot counter.
 

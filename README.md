@@ -29,7 +29,8 @@ The plan (details in [`docs/design/00-approach.md`](docs/design/00-approach.md))
 | 7b | Tier priority: the queue takes paid before free | Free vs Pro wait when the GPUs are full | To do |
 | 8 | [Long chats](docs/steps/step-08-long-chats.md): replay / truncate / rolling summary | Compare input tokens over 50 turns | Done |
 | 8w | [Long chats in the browser](docs/steps/step-08w-long-chats-web.md): Fill N turns, see 413 vs summary | Replay refused at turn 40, summary does 50 | Done |
-| 9 | [Cancel a run](docs/steps/step-09-cancel.md) | Stop a run, see the slot freed | Ready to review |
+| 9 | [Cancel a run](docs/steps/step-09-cancel.md) | Stop a run, see the slot freed | Done |
+| 9w | [Stop in the browser](docs/steps/step-09w-cancel-web.md): a Stop button, plus web review fixes | Stop running and waiting answers, leave and come back | Ready to review |
 
 Each step: one idea, short notes in `docs/steps/`, and three "what to understand" bullets.
 

@@ -61,3 +61,8 @@ export async function listMessages(userId: string, chatId: number): Promise<Mess
 
 export const sendMessage = (userId: string, chatId: number, content: string) =>
   call<{ runId: number }>(userId, 'POST', `/chats/${chatId}/messages`, { content })
+
+// Step 9: stop a run. "cancelled": it was still waiting, it ends now with no answer.
+// "cancelling": a GPU worker has it and stops within 5 words. 409: it already ended.
+export const cancelRun = (userId: string, runId: number) =>
+  call<{ runId: number; status: 'cancelled' | 'cancelling' }>(userId, 'POST', `/runs/${runId}/cancel`)
