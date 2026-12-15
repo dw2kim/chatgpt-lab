@@ -18,3 +18,4 @@ main { flex: 1; display: flex; }
 .status.bad { background: #fee2e2; }
 .composer { display: flex; gap: 8px; align-items: center; }
 .composer textarea { flex: 1; height: 48px; resize: none; padding: 8px; font: inherit; }
+.loading-hint { margin: 8px; color: #888; font-size: 13px; }

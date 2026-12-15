@@ -10,12 +10,18 @@ export default function App() {
   const [userId, setUserId] = useState(savedUser)
   const [chats, setChats] = useState<Chat[]>([])
   const [chatId, setChatId] = useState<number | null>(null)
+  const [loadingChats, setLoadingChats] = useState(true)
 
-  const refresh = () => listChats(userId).then((p) => setChats(p.items)).catch(() => setChats([]))
+  const refresh = () =>
+    listChats(userId)
+      .then((p) => setChats(p.items))
+      .catch(() => setChats([]))
+      .finally(() => setLoadingChats(false))
 
   useEffect(() => {
     localStorage.setItem('userId', userId)
     setChatId(null)
+    setLoadingChats(true)
     refresh()
   }, [userId])
 
@@ -38,7 +44,7 @@ export default function App() {
           />
         </label>
         <button onClick={newChat}>+ New chat</button>
-        <ChatList chats={chats} selected={chatId} onSelect={setChatId} />
+        <ChatList chats={chats} selected={chatId} onSelect={setChatId} loading={loadingChats} />
       </aside>
       <main>
         {chatId === null ? (
