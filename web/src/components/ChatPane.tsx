@@ -14,6 +14,7 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
   const [filling, setFilling] = useState<string | null>(null) // "turn 7 of 25"
   // Between pressing Send and getting a runId back. Without it, Enter twice on a slow network
   // starts two runs.
+  const [loadingMessages, setLoadingMessages] = useState(true)
   const [sending, setSending] = useState(false)
   const abort = useRef<AbortController | null>(null)
   // The run being shown. Both the token loop and the Stop button change it, so it lives in a
@@ -24,7 +25,9 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
   const busy = live || sending || filling !== null
 
   useEffect(() => {
-    listMessages(userId, chatId).then(setMessages, (e) => setError(String(e)))
+    listMessages(userId, chatId)
+      .then(setMessages, (e) => setError(String(e)))
+      .finally(() => setLoadingMessages(false))
     // Leaving the chat: stop reading the stream. This is NOT a stop: the run goes on (step 9).
     return () => abort.current?.abort()
   }, [userId, chatId])
@@ -128,9 +131,13 @@ export default function ChatPane({ userId, chatId, onSent }: Props) {
   return (
     <div className="pane">
       <div className="messages">
-        {shown.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>{m.content}</div>
-        ))}
+        {loadingMessages ? (
+          <p className="loading-hint">Loading messages…</p>
+        ) : (
+          shown.map((m) => (
+            <div key={m.id} className={`msg ${m.role}`}>{m.content}</div>
+          ))
+        )}
         {live && <div className="msg assistant">{run.text.join(' ')}▍</div>}
       </div>
       {run && <RunStatus run={run} />}
