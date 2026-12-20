@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Chat, createChat, listChats } from './api'
+import About from './components/About'
 import ChatList from './components/ChatList'
 import ChatPane from './components/ChatPane'
 
@@ -51,11 +52,12 @@ export default function App() {
           />
         </label>
         <button onClick={newChat}>+ New chat</button>
+        <button className="link" onClick={() => setChatId(null)}>About this lab</button>
         <ChatList chats={chats} selected={chatId} onSelect={setChatId} loading={loadingChats} />
       </aside>
       <main>
         {chatId === null ? (
-          <p className="hint">Pick a chat or start a new one.</p>
+          <About />
         ) : (
           <ChatPane key={chatId} userId={userId} chatId={chatId} onSent={refresh} />
         )}
