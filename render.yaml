@@ -23,6 +23,8 @@ services:
         fromDatabase: { name: lab-db, property: password }
       - key: REDIS_URL
         fromService: { type: keyvalue, name: lab-redis, property: connectionString }
+      - key: LAB_INFERENCE_WORDS  # answers read like text for visitors (ADR-0011)
+        value: text
 
   - type: keyvalue
     name: lab-redis

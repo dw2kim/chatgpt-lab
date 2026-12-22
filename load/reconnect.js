@@ -57,7 +57,8 @@ export default function () {
   const runId = sent.json('runId');
 
   // Follow the run like a browser: on every drop, wait, then reconnect with the last id seen.
-  const shown = [];
+  const shown = [];   // the words, in the order shown
+  const shownIds = []; // their SSE ids: a word like "the" can come twice in an answer, an id not
   let lastId = 0;
   let connections = 0;
   for (;;) {
@@ -69,6 +70,7 @@ export default function () {
       if (event.startsWith('id: ')) {
         lastId = Number(event.substring(4, event.indexOf('\n')));
         shown.push(event.substring(event.indexOf('data: ') + 6));
+        shownIds.push(lastId);
       } else if (event.startsWith('event: ')) {
         ended = true;
       }
@@ -83,10 +85,10 @@ export default function () {
   // Compare with the answer saved in Postgres (the record).
   const messages = http.get(`${base()}/chats/${chatId}/messages`, params).json('items');
   const saved = messages.filter((m) => m.role === 'assistant')[0].content.split(' ');
-  const shownOnce = new Set(shown);
+  const shownOnce = new Set(shownIds);
   answerTokens.add(saved.length);
-  missingTokens.add(saved.filter((t) => !shownOnce.has(t)).length);
-  repeatedTokens.add(shown.length - shownOnce.size);
+  missingTokens.add(saved.filter((t, i) => !shownOnce.has(i + 1)).length);
+  repeatedTokens.add(shownIds.length - shownOnce.size);
   if (shown.join(' ') !== saved.join(' ')) {
     brokenAnswers.add(1);
   }
