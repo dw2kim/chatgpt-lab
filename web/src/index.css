@@ -18,6 +18,8 @@ main { flex: 1; display: flex; }
 .composer { display: flex; gap: 8px; align-items: center; }
 .composer textarea { flex: 1; height: 48px; resize: none; padding: 8px; font: inherit; }
 .loading-hint { margin: 8px; color: #888; font-size: 13px; }
+.notice { margin: 0; padding: 6px 8px; border-radius: 6px; font-size: 13px; background: #fef9c3; }
+.notice.bad { background: #fee2e2; }
 .about { max-width: 640px; margin: auto; padding: 24px; }
 .about h1 { font-size: 22px; margin: 0 0 8px; }
 .about h2 { font-size: 15px; margin: 16px 0 4px; }

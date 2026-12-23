@@ -64,7 +64,8 @@ origin: no CORS, and no change to the web code or the app.
 - **SSE passes through.** Through Vercel: first word 0.4 s, then one every 50 ms (a
   194-word answer ended at 11.3 s). Stop and "Drop every 1 s" work too (0 gaps, 0 repeats).
 - **After the app sleeps** (15 min idle), the first request waits 1-3 minutes while Render
-  starts it again.
+  starts it again. After 3 s the page says so ("Waking up the free server"); if the request
+  fails, it shows the error and lets you try again.
 
 Deploy (from `web/`, once `npx vercel login` is done; `vercel link` writes `.vercel/` and
 `.env.local`, both git-ignored):
