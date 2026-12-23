@@ -163,4 +163,5 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 curl -s -X POST localhost:8080/runs/1/cancel -H 'X-User-Id: daewon'   # step 9: stop run 1 -> cancelled (queued) or cancelling (streaming)
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e MODE=stop grafana/k6 run -q - < load/cancel.js   # step 9: 40 users press stop after 40 words; MODE=finish to compare
 API_URL=http://localhost:8081 npm --prefix web run dev   # step 8w: web client against another instance (default :8080)
+LAB_INFERENCE_WORDS=text ./mvnw spring-boot:run   # answers as text, as in the live demo (ADR-0011); default numbered
 ```

@@ -32,7 +32,8 @@ time curl -s --max-time 300 $APP/actuator/health
 ```
 
 Expected: `{"groups":["liveness","readiness"],"status":"UP"}` (after up to 3 minutes if it was
-asleep). Then the topic's own endpoints. Quote URLs with `?` or `&` in zsh:
+asleep). Then the topic's own endpoints. Answers read like text (`render.yaml` sets
+`LAB_INFERENCE_WORDS=text`, ADR-0011), not `w001 w002 ...` as on your laptop. Quote URLs with `?` or `&` in zsh:
 `curl -s "$APP/path?x=1"`.
 
 ## Deploy a change

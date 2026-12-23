@@ -59,8 +59,11 @@ export default function () {
   const tokens = TRANSPORT === 'poll' ? viaPolling(runId, params, t0) : viaSse(runId, params, t0);
   wholeAnswer.add(Date.now() - t0);
 
-  // Expect w001 w002 ... wN: nothing missing, repeated or out of order.
-  const inOrder = tokens.length > 0 && tokens.every((t, i) => t === `w${String(i + 1).padStart(3, '0')}`);
+  // Expect exactly the answer saved in Postgres (the record): nothing missing, repeated or
+  // out of order. (Not "w001 w002 ...": with LAB_INFERENCE_WORDS=text the words are text.)
+  const saved = http.get(`${BASE}/chats/${chat.json('chatId')}/messages`, params).json('items')
+    .filter((m) => m.role === 'assistant')[0];
+  const inOrder = tokens.length > 0 && saved !== undefined && tokens.join(' ') === saved.content;
   if (!check(tokens, { 'every token, in order': () => inOrder })) {
     brokenAnswers.add(1);
   }

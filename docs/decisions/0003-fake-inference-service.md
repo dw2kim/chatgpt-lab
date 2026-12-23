@@ -33,7 +33,8 @@ A fake model, behind an interface that streams tokens:
 
 - First token after 200 ms (plus a little per input token), then 1 token per 50 ms.
 - Answer length 20-200 tokens, picked from a hash of the prompt, so runs repeat.
-- Tokens are numbered words (`w001 w002 ...`); 1 word = 1 token.
+- Tokens are numbered words (`w001 w002 ...`); 1 word = 1 token. (The live demo uses words of
+  a fixed text instead: ADR-0011.)
 - N "GPU slots" (default 20) as a semaphore. **Option B: a caller waits for a free slot,
   with no limit.**
 - All numbers are config (`lab.inference.*`).

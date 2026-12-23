@@ -29,6 +29,27 @@ class FakeModelTest {
     }
 
     @Test
+    void textWordsAreTheSameForTheSamePromptAndStartASentence() {
+        FakeModel model = new FakeModel(1, 0, 0, 10, 4096, "text");
+        List<String> first = new ArrayList<>();
+        List<String> second = new ArrayList<>();
+
+        model.generate("hello there", 200, first::add);
+        model.generate("hello there", 200, second::add);
+
+        assertThat(first).isEqualTo(second).hasSize(FakeModel.answerLength("hello there"));
+        assertThat(first).allMatch(t -> !t.isBlank() && !t.contains(" ")); // one token = one word
+        assertThat(first.getFirst()).matches("[A-Z].*");
+        assertThat(String.join(" ", FakeModel.TEXT)).contains(String.join(" ", first.subList(0, 10)));
+    }
+
+    @Test
+    void refusesAnUnknownWordsSetting() {
+        assertThatThrownBy(() -> new FakeModel(1, 0, 0, 10, 4096, "emoji"))
+                .hasMessage("lab.inference.words must be numbered or text, not emoji");
+    }
+
+    @Test
     void maxTokensCutsTheAnswer() {
         List<String> tokens = new ArrayList<>();
         new FakeModel(1, 0, 0, 10, 4096).generate("hello there", 5, tokens::add);

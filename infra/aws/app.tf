@@ -80,6 +80,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "DB_PORT", value = tostring(aws_db_instance.postgres.port) },
       { name = "DB_NAME", value = aws_db_instance.postgres.db_name },
       { name = "REDIS_URL", value = "redis://${aws_elasticache_cluster.redis.cache_nodes[0].address}:6379" },
+      { name = "LAB_INFERENCE_WORDS", value = "text" }, # answers read like text (ADR-0011)
     ]
     # Read from Secrets Manager when the task starts; never written in plain text anywhere.
     secrets = [
