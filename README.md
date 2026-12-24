@@ -45,7 +45,7 @@ Each step: one idea, short notes in `docs/steps/`, and three "what to understand
 | Web client (Vite + React), a companion to the steps | [`web/`](web/) |
 | k6 smoke test | [`load/smoke.js`](load/smoke.js) |
 | Dockerfile, CI (tests + image + Terraform) | `Dockerfile`, `.github/workflows/ci.yml` |
-| Deploy: Render (free) and AWS (Terraform) | [`docs/deploy.md`](docs/deploy.md), [`docs/deploy-aws.md`](docs/deploy-aws.md) |
+| Deploy: Render (free), AWS (Terraform) and Raspberry Pi | [`docs/deploy.md`](docs/deploy.md), [`docs/deploy-aws.md`](docs/deploy-aws.md), [`docs/deploy-pi.md`](docs/deploy-pi.md) |
 
 ## Run the app
 
