@@ -52,8 +52,9 @@ version serving until `/actuator/health` passes.
 ## The web client on Vercel (free)
 
 Live: <https://chatgpt-lab-web.vercel.app>. Vercel serves the built page (`web/dist`);
-`web/vercel.json` forwards `/chats` and `/runs` to the Render app, so the browser sees one
-origin: no CORS, and no change to the web code or the app.
+`web/vercel.json` forwards `/chats` and `/runs` to the app, so the browser sees one origin: no
+CORS, and no change to the web code or the app. The app it uses now is the Raspberry Pi
+(`docs/deploy-pi.md`, ADR-0012). The notes below on Render apply when it points at Render.
 
 - **Cost:** Vercel Hobby plan, $0.
 - **Render free limit:** one free Postgres and one free Redis per workspace. A second
@@ -78,7 +79,7 @@ npx vercel link --yes --project chatgpt-lab-web
 npx vercel deploy --prod --yes
 ```
 
-A new Render URL? Change it in `web/vercel.json` (3 places) and deploy again.
+A new app URL (Render or the Pi)? Change it in `web/vercel.json` (3 places) and deploy again.
 
 ## Security
 

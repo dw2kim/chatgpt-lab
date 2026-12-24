@@ -1,10 +1,10 @@
 # The lab on a Raspberry Pi: app + Postgres + Redis. Guide: docs/deploy-pi.md
-# Lives on the Pi in ~/labs/chatgpt-lab, next to a .env file with DB_PASSWORD (never commit it).
+# Lives on the Pi in ~/labs/chatgpt-lab, next to a .env file with DB_PASSWORD and
+# TUNNEL_TOKEN (never commit it).
 name: chatgpt-lab
 
 # The Pi also runs other things (e.g. Pi-hole), so every service has a limit. mem_limit only works
-# once the kernel's memory cgroup is on (docs/deploy-pi.md); until then the programs' own
-# settings (-Xmx, maxmemory) do the job.
+# once the kernel's memory cgroup is on (docs/deploy-pi.md).
 x-common: &common
   restart: unless-stopped            # back after a crash or a reboot
   security_opt: ["no-new-privileges:true"]
@@ -60,6 +60,20 @@ services:
     networks: [data]
     cpus: 0.5
     mem_limit: 192m
+
+  # The way in from the internet: it connects out to Cloudflare, so the router needs no open
+  # port. Which hostname goes to which service is set in the Cloudflare dashboard.
+  cloudflared:
+    <<: *common
+    image: cloudflare/cloudflared:2026.12.2
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?put TUNNEL_TOKEN in .env}
+    networks: [default]              # reaches the app, not Postgres or Redis
+    read_only: true
+    cap_drop: [ALL]
+    cpus: 0.5
+    mem_limit: 128m
 
 networks:
   data:

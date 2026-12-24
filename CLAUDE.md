@@ -83,7 +83,8 @@ or running a real model, plus real payments, GDPR, backups,
 multi-region.
 
 Deploy (not a step): Render free plans (`render.yaml`, `docs/deploy.md`) or AWS with Terraform
-(`infra/aws/`, `docs/deploy-aws.md`). Same image and env vars (`DB_HOST`, `DB_PORT`,
+(`infra/aws/`, `docs/deploy-aws.md`). The live site's backend is a Raspberry Pi behind a
+Cloudflare Tunnel (`deploy/pi/`, `docs/deploy-pi.md`, ADR-0012). Same image and env vars (`DB_HOST`, `DB_PORT`,
 `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `REDIS_URL`, `PORT`) with laptop defaults. CI runs tests,
 the image build and `terraform validate` on every PR; keep it green. Never commit Terraform
 state; do commit `.terraform.lock.hcl`. Never run load tests against the cloud.
