@@ -3,7 +3,7 @@
 # TUNNEL_TOKEN (never commit it).
 name: chatgpt-lab
 
-# The Pi also runs other things (e.g. Pi-hole), so every service has a limit. mem_limit only works
+# The Pi also runs other things, so every service has a limit. mem_limit only works
 # once the kernel's memory cgroup is on (docs/deploy-pi.md).
 x-common: &common
   restart: unless-stopped            # back after a crash or a reboot
